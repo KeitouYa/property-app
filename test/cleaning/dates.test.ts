@@ -68,6 +68,25 @@ test.each(["31-02-2026", "2026-13-01", "soon", "1/2/26"])("%s can't be read and 
   expect(found(row)).toEqual(["date-unreadable flag listed_date"]);
 });
 
+describe("a date after the import date", () => {
+  test.each(["2062-01-05", "2026-12-30", "12/30/2026"])("%s counts as missing, is flagged and keeps the original", (listed_date) => {
+    const row = cleanOne({ listed_date });
+    expect(row.values.listed_date).toBeNull();
+    expect(found(row)).toEqual(["date-future flag listed_date"]);
+    expect(row.findings[0].oldValue).toBe(listed_date);
+  });
+
+  test("isn't used when the file's pattern leads to one", () => {
+    const row = cleanRows(dates(...FIVE_DAY_FIRST, "03-04-2062")).at(-1)!;
+    expect(row.values.listed_date).toBeNull();
+    expect(found(row)).toEqual(["date-future flag listed_date"]);
+  });
+
+  test("the import date itself is fine", () => {
+    expect(cleanOne({ listed_date: "2026-12-29", days_listed: "0" }).findings).toEqual([]);
+  });
+});
+
 test("a blank date needs info", () => {
   expect(found(cleanOne({ listed_date: "" }))).toEqual(["value-missing flag listed_date"]);
 });

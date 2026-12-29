@@ -39,6 +39,7 @@ export type Rule =
   | "city-alias"
   | "city-format"
   | "date-format"
+  | "date-future"
   | "date-inferred"
   | "date-unclear"
   | "date-unreadable"

@@ -134,6 +134,7 @@ describe("a second file with another price", () => {
     ["same source, an old file uploaded late: the old price stays", { listed_date: "2026-01-01" }, { status: "updated", price: 200000, questions: 0 }],
     ["same source, same date: a person", { listed_date: "2026-03-01" }, { status: "questioned", price: 200000, questions: 1 }],
     ["same source, no date: a person", { listed_date: "" }, { status: "questioned", price: 200000, questions: 1 }],
+    ["same source, a date in the future: a person", { listed_date: "2062-01-05" }, { status: "questioned", price: 200000, questions: 1 }],
     ["another source, listed later: a person", { source: "Partner Feed", listed_date: "2026-04-01" }, { status: "questioned", price: 200000, questions: 1 }],
     ["clearly wrong: the price we had", { listed_date: "2026-04-01", list_price: "12" }, { status: "filled", price: 200000, questions: 0 }],
   ])("%s", async (_what, change, expected) => {

@@ -44,7 +44,7 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
     property_type: ifPresent("property_type", (original) => cleanKnownValue("property_type", original, add)),
     status: ifPresent("status", (original) => cleanKnownValue("status", original, add)),
     source: ifPresent("source", (original) => cleanKnownValue("source", original, add)),
-    listed_date: ifPresent("listed_date", (original) => cleanDate(original, patterns, add)),
+    listed_date: ifPresent("listed_date", (original) => cleanDate(original, patterns, importDate, add)),
   };
   checkPriceAgainstArv(values, add);
   checkDaysListed(values, importDate, add);
@@ -250,8 +250,14 @@ function cleanKnownValue(field: keyof typeof KNOWN_VALUES, original: string, add
   return value;
 }
 
-function cleanDate(original: string, patterns: DatePatterns, add: AddFinding): string | null {
+function cleanDate(original: string, patterns: DatePatterns, importDate: string, add: AddFinding): string | null {
   const field = "listed_date";
+  // A typo like 2062 would otherwise always count as the newest listing.
+  const addFuture = (date: string): null => {
+    const reason = `${date} is after the import date, ${importDate}, so it counts as missing`;
+    add({ rule: "date-future", action: "flag", field, oldValue: original, newValue: null, reason });
+    return null;
+  };
   if (isBlank(original)) return addMissing(field, original, add);
 
   const read = readDate(original.trim());
@@ -261,6 +267,7 @@ function cleanDate(original: string, patterns: DatePatterns, add: AddFinding): s
     return null;
   }
   if (read.kind === "clear") {
+    if (read.date > importDate) return addFuture(read.date);
     if (read.date !== original) {
       const reason = "Same date written as YYYY-MM-DD";
       add({ rule: "date-format", action: "fix", field, oldValue: original, newValue: read.date, reason });
@@ -276,6 +283,7 @@ function cleanDate(original: string, patterns: DatePatterns, add: AddFinding): s
     return null;
   }
   const date = order === "day-first" ? read.dayFirst : read.monthFirst;
+  if (date > importDate) return addFuture(date);
   const reason = `Inferred: ${agree} of ${total} clear dates with ${kind} in this file are ${order}`;
   add({ rule: "date-inferred", action: "fix", field, oldValue: original, newValue: date, reason, inferred: true });
   return date;

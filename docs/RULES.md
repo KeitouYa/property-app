@@ -37,6 +37,7 @@ The original value is always kept. Every change and flag records the field, old 
 | Date with an unclear day and month, file has a consistent pattern | Fix, marked **inferred** | `YYYY-MM-DD` |
 | Date with an unclear day and month, no consistent pattern | Flag | Empty |
 | Date can't be read | Flag | Empty |
+| Listing date is after the import date | Flag: counts as missing | Empty |
 | Days listed is longer than the time since the listing date | Flag | Both kept |
 | Other name for a known source, such as `Legacy System` | Fix | Standard name |
 | Unknown source, property type or status | Flag | Kept |
@@ -66,7 +67,7 @@ Rows become one house when street address, unit, city and state all match, ignor
 | Disagree | Nothing until a **person** decides. The most common and the newest value are shown as a hint |
 | Have no usable value | "Needs info" and the field, or a **person** if a price or sqft was clearly wrong |
 
-- **Price updates:** if one source sent several prices, only the usable one with the newest listing date counts. The order files were uploaded never matters, so an old file uploaded late can't win. If the dates are the same or missing, a person decides.
+- **Price updates:** if one source sent several prices, only the usable one with the newest listing date counts. The order files were uploaded never matters, so an old file uploaded late can't win. If the dates are the same, missing or in the future, a person decides.
 - **Status, days listed and listing date** change over time, so the house has no single value. They are shown with each listing, its source and price.
 - **Rows are never overwritten.** The house points to the row value we picked. Every other value stays, with its source and why it wasn't used, so a merge can be undone.
 - **The ARV check** runs again on the values the house ends up with.

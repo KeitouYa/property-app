@@ -36,7 +36,7 @@ A manager at a property company imports the files and checks the problems, and a
 ### Smaller decisions
 - Fix a value only when the right one is certain ([full rules](RULES.md)). Unclear dates are the exception: they follow the file's pattern and are marked as inferred.
 - If rows of one house disagree, a person decides. I dropped a "most common and newest" price rule because it affected only 3 houses, and offers depend on price.
-- A newer price from the same source goes by listing date, not upload order, so an old file uploaded late can't win.
+- A newer price from the same source goes by listing date, not upload order, so an old file uploaded late can't win. A listing date in the future is a typo, so it counts as missing.
 - A new file can't replace a value we already have when they disagree. A person decides.
 - A bad import can be undone, instead of holding every file for approval.
 - Unknown cities are flagged, not queued, so new files don't fill the review queue.
