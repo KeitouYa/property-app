@@ -1,5 +1,12 @@
 import { BLANK_WORDS, DIRECTIONS } from "./rules";
 
+const LABELS: Record<string, string> = { zip: "ZIP", list_price: "price", arv_estimate: "ARV" };
+
+/** The name people see for a column. */
+export function fieldLabel(field: string): string {
+  return LABELS[field] ?? field.replaceAll("_", " ");
+}
+
 const DIRECTION_CODES = new Set(Object.values(DIRECTIONS));
 
 export function isBlank(text: string): boolean {

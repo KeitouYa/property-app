@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
 import { expect, test } from "vitest";
-import { cleanFile, countFindings, missingColumns } from "@/lib/cleaning/clean";
+import { cleanFile, countFindings } from "@/lib/cleaning/clean";
+import { checkColumns } from "@/lib/cleaning/columns";
 import type { RawRow } from "@/lib/cleaning/types";
 import { IMPORT_DATE } from "./helpers";
 
@@ -52,5 +53,5 @@ test("the clean reference file has nothing flagged, sent to a person or rejected
   expect(rows).toHaveLength(30);
   expect(rows.filter((row) => row.outcome !== "ok")).toEqual([]);
   // It has no listing dates at all, which is reported once for the file.
-  expect(missingColumns(raw)).toEqual(["listed_date"]);
+  expect(checkColumns(Object.keys(raw[0])).missing).toEqual(["listed_date"]);
 });

@@ -51,6 +51,7 @@ export type Rule =
   | "state-format"
   | "state-unknown"
   | "text-format"
+  | "unit-mismatch"
   | "value-missing"
   | "value-unknown"
   | "zip-plus4"

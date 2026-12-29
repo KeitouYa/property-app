@@ -43,8 +43,8 @@ export const KNOWN_VALUES: Record<"property_type" | "status" | "source", Record<
   },
 };
 
-/** If a file doesn't have one of these columns, that is reported once, not on every row. */
-export const OPTIONAL_COLUMNS = ["listed_date"];
+/** Without these we can't tell houses apart, so the import stops. */
+export const REQUIRED_COLUMNS = ["address", "city", "state"];
 
 /** Written after a number, such as "2,630 sqft". Compared in lowercase. */
 export const SQFT_UNITS = ["sqft", "sq ft", "sf"];

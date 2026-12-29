@@ -18,6 +18,12 @@ export function splitUnit(address: string): { street: string; unit: string | nul
   return { street: match[1].replace(/[\s,]+$/, ""), unit: match[2].toUpperCase() };
 }
 
+/** Reads a separate unit column: "Apt b" and "#B" both become "B". */
+export function readUnit(text: string): string | null {
+  const words = new RegExp(`^(?:(?:${UNIT_WORDS.join("|")})\\b\\.?)?\\s*#?\\s*`, "i");
+  return text.trim().replace(words, "").toUpperCase() || null;
+}
+
 /** True if the street part has a house number and a street. */
 export function isCompleteStreet(street: string): boolean {
   return COMPLETE_STREET.test(street);

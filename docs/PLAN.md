@@ -4,7 +4,7 @@ Goal: a manager imports a messy file, sees what was fixed and what needs a decis
 
 Stack: Next.js (UI and API), Neon Postgres, Vercel. Cleaning rules are plain TypeScript with no Next.js or database code.
 
-Each step ends deployed, with its tests passing. Open decisions (O3 to O10) are listed at the end and are settled before the step that needs them.
+Each step ends deployed, with its tests passing. Open decisions (O4 to O10) are listed at the end and are settled before the step that needs them.
 
 ## Steps
 
@@ -20,14 +20,13 @@ Pure functions for city, ZIP, dates, numbers, address parts and limits. Aliases 
 - **Check:** unit tests for each rule, including values this file doesn't have (`St.`, `Road`, `North`, `Apt A`, `#A`, unknown city). Run all 187 rows and compare counts with the earlier analysis.
 - **Could go wrong:** rules fitted to this file only; a guess that should have been a flag.
 
-### 3. Match and merge rows
-Merge only when street address, unit, city and state all match. Send missing units and conflicting valid ZIPs to a person. Label look-alikes "identical details, different address". Fill missing values from another row of the same house, and mark what is still missing as "needs info".
-- **Needs:** O3
+### 3. Match and merge rows (done 2026-12-29)
+Merge only when street address, unit, city and state all match. Send missing units and conflicting valid ZIPs to a person. Label look-alikes "identical details, different address". Fill missing values from another row of the same house, and mark what is still missing as "needs info". If rows disagree, a person decides.
 - **Check:** tests for the same address in two cities, Unit A and Unit B, a missing unit, and a ZIP conflict. The messy file gives 30 merged groups and 29 look-alike sets. Merged values are compared with the clean file, in tests only.
 - **Could go wrong:** merging two real houses, which is worse than missing a duplicate.
 
 ### 4. Schema and import
-Tables for imports, raw rows, houses, the change log and review items. Upload a file through the app and save it in one transaction.
+Tables for imports, raw rows, houses, the change log and review items. Upload a file through the app and save it in one transaction. Show missing and unrecognized columns, and stop if address, city or state is missing.
 - **Needs:** O4, O5, O6, O10
 - **Check:** against Postgres in Docker, never Neon: a failure partway through leaves no imported data, two uploads of the same file at once create one import, and a failed file can be retried. Then import the messy file on the live site.
 - **Could go wrong:** a query runs on a different connection, outside the transaction; tests point at the live database; files over Vercel's 4.5 MB limit.
@@ -62,7 +61,6 @@ Tests run on Postgres in Docker on the laptop, and on a Postgres service inside 
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| O3 | Which value wins when matched rows disagree, by field. Also what a tie does. | Step 3 |
 | O4 | How a bad import is kept away from good data: hold it for approval, allow undo, or both. | Step 4 |
 | O5 | What happens when a new file has a house we already have with different values. | Step 4 |
 | O6 | Whether a file re-saved in Excel can count as a new import. Proposed: accept this for now. | Step 4 |

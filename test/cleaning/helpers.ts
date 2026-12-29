@@ -4,7 +4,7 @@ import type { CleanRow, RawRow } from "@/lib/cleaning/types";
 export const IMPORT_DATE = "2026-12-29";
 
 /** A row with nothing wrong in it. Tests change only the field they are about. */
-const goodRow: RawRow = {
+export const goodRow: RawRow = {
   record_id: "R1",
   id: "P1",
   address: "12 Oak St",

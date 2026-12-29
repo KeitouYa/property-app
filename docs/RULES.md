@@ -41,10 +41,6 @@ The original value is always kept. Every change and flag records the field, old 
 | Other name for a known source, such as `Legacy System` | Fix | Standard name |
 | Unknown source, property type or status | Flag | Kept |
 
-**Missing values** are filled from another row of the same house first (step 3). If a value is still missing, the house shows "needs info" and which field.
-
-**A file with no listing date column** is reported once for the file, not on every row.
-
 **Consistent pattern** means at least 5 dates in the file can only be read one way, and all of them agree. Dashes and slashes are checked separately. In the messy file, dashes are DD-MM (25 of 25) and slashes are MM/DD (19 of 19).
 
 ## Limits
@@ -59,16 +55,37 @@ The original value is always kept. Every change and flag records the field, old 
 
 The limits are a judgment, not an industry standard.
 
-## Across rows (step 3)
+## Merging rows into one house
 
-| Problem | Action |
+Rows become one house when street address, unit, city and state all match, ignoring capitals. `id` is never used.
+
+| The rows | What the house gets |
 | --- | --- |
-| Street address, unit, city and state all match, ignoring capitals | Merge |
-| Same address but one row has no unit, or two valid ZIPs conflict | Person |
-| Identical details, different address | Person, kept separate |
-| Same `id` on different houses | `id` is never used to match |
-| Believable prices that disagree | Open |
-| Listing dates that disagree | Open |
+| Agree | That value |
+| One is missing or clearly wrong | The value from the other rows, marked as filled |
+| Disagree | Nothing until a **person** decides. The most common and the newest value are shown as a hint |
+| Have no usable value | "Needs info" and the field, or a **person** if a price or sqft was clearly wrong |
+
+- **Price updates:** if the same source sent a newer price later, only its newest usable one counts. Without dates to compare, a person decides.
+- **Status, days listed and listing date** change over time, so the house has no single value. They are shown with each listing, its source and price.
+- **Rows are never overwritten.** The house points to the row value we picked. Every other value stays, with its source and why it wasn't used, so a merge can be undone.
+- **The ARV check** runs again on the values the house ends up with.
+
+These are not merged, and a **person** decides:
+
+| Case | Why |
+| --- | --- |
+| Same address, but a row has no unit | It could be any of the units |
+| Same address, but two valid ZIPs | They could be two houses |
+| No house number, city or state | We can't tell which house it is |
+| Identical details, different address | Related, but we can't tell which is wrong. "Details" means year built, lot size, ARV, repair and rent |
+
+## Columns
+
+- **Address, city or state is missing:** the import stops.
+- **Any other column is missing:** reported once for the file. No row is flagged, but a house with no price still shows "needs info".
+- **Columns we don't recognize** are listed, so the manager can rename them and import again.
+- **A separate `unit` column** is used if there is one. If it doesn't match the unit in the address, a person checks it.
 
 ## Not checked
 

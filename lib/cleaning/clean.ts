@@ -1,38 +1,16 @@
-import { abbreviateStreet, isCompleteStreet, splitUnit, tidyStreet } from "./address";
+import { abbreviateStreet, isCompleteStreet, readUnit, splitUnit, tidyStreet } from "./address";
+import { NUMBER_COLUMNS, requireColumns } from "./columns";
 import { type DatePatterns, daysBetween, learnDatePatterns, readDate } from "./dates";
 import { readNumber } from "./numbers";
-import { CITIES, KNOWN_VALUES, LIMITS, OPTIONAL_COLUMNS, STATES } from "./rules";
-import { fixCapitals, isBlank, tidySpaces } from "./text";
+import { CITIES, KNOWN_VALUES, LIMITS, STATES } from "./rules";
+import { fieldLabel, fixCapitals, isBlank, tidySpaces } from "./text";
 import { ACTIONS, type CleanRow, type CleanValues, type Finding, type RawRow } from "./types";
-
-const NUMBER_FIELDS = [
-  "beds",
-  "baths",
-  "sqft",
-  "year_built",
-  "lot_sqft",
-  "list_price",
-  "arv_estimate",
-  "repair_estimate",
-  "rent_estimate_monthly",
-  "days_listed",
-] as const;
-
-const LABELS: Partial<Record<keyof CleanValues, string>> = { zip: "ZIP", list_price: "price", arv_estimate: "ARV" };
-const label = (field: keyof CleanValues) => LABELS[field] ?? field.replaceAll("_", " ");
-
-const TEXT_FIELDS = ["address", "city", "state", "zip", "property_type", "status", "source", "listed_date"] as const;
 
 type AddFinding = (finding: Finding) => void;
 
-/** Expected columns that aren't in the file. Reported once for the file. */
-export function missingColumns(rows: RawRow[]): string[] {
-  if (rows.length === 0) return [];
-  return [...TEXT_FIELDS, ...NUMBER_FIELDS].filter((column) => !(column in rows[0]));
-}
-
-/** Cleans every row of one file. importDate is YYYY-MM-DD. */
+/** Cleans every row of one file. importDate is YYYY-MM-DD. Throws if a required column is missing. */
 export function cleanFile(rows: RawRow[], importDate: string): CleanRow[] {
+  if (rows.length > 0) requireColumns(Object.keys(rows[0]));
   const patterns = learnDatePatterns(rows.map((row) => row.listed_date ?? ""));
   return rows.map((raw) => cleanRow(raw, patterns, importDate));
 }
@@ -41,15 +19,20 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
   const findings: Finding[] = [];
   const add: AddFinding = (finding) => findings.push(finding);
   const text = (field: string) => raw[field] ?? "";
-  const columnIsAbsent = (field: string) => OPTIONAL_COLUMNS.includes(field) && !(field in raw);
+  // A column the file doesn't have is reported once for the file, so it adds nothing here.
+  const ifPresent = <T>(field: string, clean: (original: string) => T): T | null =>
+    field in raw ? clean(text(field)) : null;
 
-  const { address, unit } = cleanAddress(text("address"), add);
+  const { address, unit } = cleanAddress(text("address"), text("unit"), add);
   const state = cleanState(text("state"), add);
   const city = cleanCity(text("city"), state, add);
-  const zip = cleanZip(text("zip"), state, add);
+  const zip = ifPresent("zip", (original) => cleanZip(original, state, add));
   const numbers = Object.fromEntries(
-    NUMBER_FIELDS.map((field) => [field, cleanNumber(field, text(field), importDate, add)]),
-  ) as Record<(typeof NUMBER_FIELDS)[number], number | null>;
+    NUMBER_COLUMNS.map((field) => [
+      field,
+      ifPresent(field, (original) => cleanNumber(field, original, importDate, add)),
+    ]),
+  ) as Record<(typeof NUMBER_COLUMNS)[number], number | null>;
 
   const values: CleanValues = {
     address,
@@ -58,10 +41,10 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
     state,
     zip,
     ...numbers,
-    property_type: cleanKnownValue("property_type", text("property_type"), add),
-    status: cleanKnownValue("status", text("status"), add),
-    source: cleanKnownValue("source", text("source"), add),
-    listed_date: columnIsAbsent("listed_date") ? null : cleanDate(text("listed_date"), patterns, add),
+    property_type: ifPresent("property_type", (original) => cleanKnownValue("property_type", original, add)),
+    status: ifPresent("status", (original) => cleanKnownValue("status", original, add)),
+    source: ifPresent("source", (original) => cleanKnownValue("source", original, add)),
+    listed_date: ifPresent("listed_date", (original) => cleanDate(original, patterns, add)),
   };
   checkPriceAgainstArv(values, add);
   checkDaysListed(values, importDate, add);
@@ -72,23 +55,35 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
 }
 
 function addMissing(field: keyof CleanValues, oldValue: string, add: AddFinding, detail = ""): null {
-  const reason = `Needs info: ${label(field)}${detail}`;
+  const reason = `Needs info: ${fieldLabel(field)}${detail}`;
   add({ rule: "value-missing", action: "flag", field, oldValue, newValue: null, reason });
   return null;
 }
 
-function cleanAddress(original: string, add: AddFinding): { address: string | null; unit: string | null } {
+function cleanAddress(
+  original: string,
+  unitColumn: string,
+  add: AddFinding,
+): { address: string | null; unit: string | null } {
   if (isBlank(original)) {
     const reason = "No street address, so we can't tell which house this is";
     add({ rule: "address-missing", action: "reject", field: "address", oldValue: original, newValue: null, reason });
     return { address: null, unit: null };
   }
 
-  const { street, unit } = splitUnit(original);
-  if (unit) {
+  const { street, unit: unitInAddress } = splitUnit(original);
+  const otherUnit = isBlank(unitColumn) ? null : readUnit(unitColumn);
+  const unit = unitInAddress ?? otherUnit;
+  if (unitInAddress) {
     const reason = "The unit has its own field";
     add({ rule: "address-unit", action: "fix", field: "address", oldValue: original, newValue: street, reason });
-    add({ rule: "address-unit", action: "fix", field: "unit", oldValue: "", newValue: unit, reason });
+  }
+  if (unitInAddress && otherUnit && unitInAddress !== otherUnit) {
+    const reason = `The address says unit ${unitInAddress}, but the unit column says ${otherUnit}`;
+    add({ rule: "unit-mismatch", action: "person", field: "unit", oldValue: unitColumn, newValue: unit, reason });
+  } else if (unit && unit !== unitColumn) {
+    const reason = unitInAddress ? "Moved from the address" : "Standard way to write a unit";
+    add({ rule: "address-unit", action: "fix", field: "unit", oldValue: unitColumn, newValue: unit, reason });
   }
 
   const tidy = tidyStreet(street);
@@ -190,7 +185,7 @@ function zipIsInState(zip: string, state: string): boolean {
   });
 }
 
-function limitsFor(field: (typeof NUMBER_FIELDS)[number], importDate: string): { min: number; max: number } | null {
+function limitsFor(field: (typeof NUMBER_COLUMNS)[number], importDate: string): { min: number; max: number } | null {
   switch (field) {
     case "list_price":
     case "sqft":
@@ -205,7 +200,7 @@ function limitsFor(field: (typeof NUMBER_FIELDS)[number], importDate: string): {
 }
 
 function cleanNumber(
-  field: (typeof NUMBER_FIELDS)[number],
+  field: (typeof NUMBER_COLUMNS)[number],
   original: string,
   importDate: string,
   add: AddFinding,
@@ -228,7 +223,7 @@ function cleanNumber(
   const limits = limitsFor(field, importDate);
   if (limits && (number.value < limits.min || number.value > limits.max)) {
     const oldValue = number.reformatted ? String(number.value) : original;
-    const reason = `${number.value} is outside the ${label(field)} limits of ${limits.min} to ${limits.max}`;
+    const reason = `${number.value} is outside the ${fieldLabel(field)} limits of ${limits.min} to ${limits.max}`;
     add({ rule: "outside-limit", action, field, oldValue, newValue: null, reason });
     return null;
   }
@@ -245,11 +240,11 @@ function cleanKnownValue(field: keyof typeof KNOWN_VALUES, original: string, add
   )?.[0];
   const value = known ?? text;
   if (value !== original) {
-    const reason = known ? `Standard name for this ${label(field)}` : "Spaces only";
+    const reason = known ? `Standard name for this ${fieldLabel(field)}` : "Spaces only";
     add({ rule: "text-format", action: "fix", field, oldValue: original, newValue: value, reason });
   }
   if (!known) {
-    const reason = `"${value}" isn't a known ${label(field)}`;
+    const reason = `"${value}" isn't a known ${fieldLabel(field)}`;
     add({ rule: "value-unknown", action: "flag", field, oldValue: value, newValue: value, reason });
   }
   return value;
@@ -286,15 +281,20 @@ function cleanDate(original: string, patterns: DatePatterns, add: AddFinding): s
   return date;
 }
 
-function checkPriceAgainstArv(values: CleanValues, add: AddFinding): void {
-  const { list_price: price, arv_estimate: arv } = values;
-  if (price === null || !arv) return;
+/** Why a price doesn't fit the ARV, or null if it does. */
+export function priceToArvProblem(price: number | null, arv: number | null): string | null {
+  if (price === null || !arv) return null;
   const { min, max } = LIMITS.priceToArv;
-  if (price < arv * min || price > arv * max) {
-    const percent = Math.round((price / arv) * 100);
-    const reason = `Price is ${percent}% of ARV (${arv}). Expected ${min * 100}% to ${max * 100}%. ARV is an estimate, so check both`;
-    add({ rule: "price-vs-arv", action: "person", field: "list_price", oldValue: String(price), newValue: price, reason });
-  }
+  if (price >= arv * min && price <= arv * max) return null;
+  const percent = Math.round((price / arv) * 100);
+  return `Price is ${percent}% of ARV (${arv}). Expected ${min * 100}% to ${max * 100}%. ARV is an estimate, so check both`;
+}
+
+function checkPriceAgainstArv(values: CleanValues, add: AddFinding): void {
+  const price = values.list_price;
+  const reason = priceToArvProblem(price, values.arv_estimate);
+  if (!reason) return;
+  add({ rule: "price-vs-arv", action: "person", field: "list_price", oldValue: String(price), newValue: price, reason });
 }
 
 function checkDaysListed(values: CleanValues, importDate: string, add: AddFinding): void {

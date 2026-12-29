@@ -36,6 +36,7 @@ A manager at a property company imports the files and checks the problems, and a
 ### Smaller decisions
 - Values are fixed only when the right value is certain. The full list is in [RULES.md](RULES.md).
 - Unclear dates are the exception: they follow the file's own pattern and are marked as inferred.
+- If rows of one house disagree on price, beds, baths or sqft, a person decides. I dropped a "most common and also newest" price rule: it only affected 3 houses, and offers depend on price.
 - Unknown cities are flagged, not queued, so new files don't fill the review queue.
 - Tests only run on a local Postgres, never on Neon.
 
