@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { houseKey } from "../cleaning/address";
-import type { CleanRow, Finding } from "../cleaning/types";
+import type { CleanRow, CleanValues, Finding } from "../cleaning/types";
 import {
   type Answer,
   buildHouse,
@@ -11,7 +11,7 @@ import {
   type RowsInUse,
   type Value,
 } from "../merging/house";
-import { findReviews, keyOf } from "../merging/merge";
+import { findReviews, type Known, zipsOf } from "../merging/merge";
 import type { ReadyCount } from "../reporting/readiness";
 
 /** Ids are bigint in the database. pg returns those as text. */
@@ -64,8 +64,8 @@ export type Cause = Pick<Change, "actorType" | "actor"> & {
   /** The import that new questions belong to. */
   importId: Id;
   because: string;
-  /** Only for an answer: the question and, if it was about a value, the field. */
-  answered?: { questionId: Id; field?: HouseField };
+  /** Only for an answer: the question and, if it was about a value, the field. One answer can correct two values. */
+  answered?: { questionId: Id; field?: HouseField }[];
 };
 
 /** Imports, undos and answers run one at a time, so two of them can't change the same house. */
@@ -186,10 +186,27 @@ function buildAlone(group: HouseRows, saved: SavedValues = {}): House {
   });
 }
 
-export function matchKey(group: HouseRows): string | null {
+type Place = Pick<CleanValues, "address" | "unit" | "city" | "state">;
+
+/** Where these rows are, with what a person corrected. null if there are no rows. */
+export function placeOf(group: HouseRows): Place | null {
   if (group.rows.length === 0) return null;
-  const isCorrected = group.answers.some((answer) => PLACE_FIELDS.includes(answer.field));
-  return isCorrected ? keyOf(buildAlone(group)) : houseKey(group.rows[0].values);
+  if (!group.answers.some((answer) => PLACE_FIELDS.includes(answer.field))) return group.rows[0].values;
+  const { address, unit, city, state } = buildAlone(group).fields;
+  return { address: address.value, unit: unit.value, city: city.value, state: state.value } as Place;
+}
+
+/** What decides which new rows belong to a house we have. */
+export function describeKnown(group: HouseRows): Known {
+  const place = placeOf(group);
+  const typed = group.answers.flatMap(({ field, value }) => (field === "zip" && value !== null ? [String(value)] : []));
+  const oldState = place && group.rows.map((row) => row.values.state).find((state) => state && state !== place.state);
+  return {
+    key: place && houseKey(place),
+    oldKey: place && oldState ? houseKey({ ...place, state: oldState }) : null,
+    zips: [...zipsOf(group.rows), ...typed],
+    mergedAs: group.houseId,
+  };
 }
 
 /** Adds empty houses for these groups of rows and returns their ids in the same order. */
@@ -264,16 +281,16 @@ async function saveValues(
       });
 
       const oldValue = saved?.[field]?.value ?? null;
-      const isAnswer = cause.answered?.field === field;
+      const own = cause.answered?.find((answer) => answer.field === field);
       // A new house's values come straight from its rows, unless we had to choose.
       const isNews = saved ? oldValue !== value || status === "questioned" : status === "filled" || status === "updated";
-      if (!isAnswer && !isNews) continue;
+      if (!own && !isNews) continue;
       const { actorType, actor, because, answered } = cause;
       changes.push({
         actorType,
         actor,
-        action: isAnswer ? "answer" : status,
-        questionId: answered?.questionId,
+        action: own ? "answer" : status,
+        questionId: (own ?? answered?.[0])?.questionId,
         houseId: id,
         field,
         oldValue,

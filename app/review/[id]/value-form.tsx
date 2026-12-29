@@ -17,7 +17,7 @@ export function ValueForm({ question, leave, isChange }: FormProps) {
   const field = question.field!;
   const label = fieldLabel(field);
   const isText = PLACE_FIELDS.includes(field) || field === "property_type";
-  const isAboutArv = rule === "price-vs-arv";
+  const isAboutArv = rule === "price-vs-arv" && field === "list_price";
   const { name, busy, error, setError, isWarned, send, clear } = useAnswer(question);
   const [picked, setPicked] = useState("");
   const [typed, setTyped] = useState("");
@@ -81,7 +81,7 @@ export function ValueForm({ question, leave, isChange }: FormProps) {
                           <span>
                             {isAboutArv && "The price is right: "}
                             <strong>{formatValue(field, choice.value)}</strong>
-                            {choice.inUse && choices.length > 1 && <span className="soft">In use now</span>}
+                            {choice.note && choices.length > 1 && <span className="soft">{choice.note}</span>}
                           </span>
                         </label>
                       </td>
@@ -97,7 +97,7 @@ export function ValueForm({ question, leave, isChange }: FormProps) {
                 <tr>
                   <td className="value">
                     &quot;{row.original}&quot;
-                    <span className="soft">Can&apos;t be used</span>
+                    <span className="soft">{row.why}</span>
                   </td>
                   <td>{row.source ?? "No source"}</td>
                   <td>{row.listedDate ?? "No date"}</td>

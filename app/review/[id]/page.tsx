@@ -7,6 +7,7 @@ import { nextOpen, readQueue, readStreet } from "@/lib/review/queue";
 import { type QuestionView, readQuestion } from "@/lib/review/view";
 import { Skipped } from "../fix-list";
 import { Decided } from "./decided";
+import { PlaceForm } from "./place-form";
 import { SameHouseForm } from "./same-house-form";
 import { ValueForm } from "./value-form";
 
@@ -75,9 +76,9 @@ function Closed({ question: { houses }, list }: { question: QuestionView; list: 
 }
 
 function Question({ question, position, leave, isChange }: { question: QuestionView; position: string | null; leave: string; isChange: boolean }) {
-  const { id, kind, houses, version, story, ask, comeback, answer } = question;
+  const { id, kind, isPlace, houses, version, story, ask, comeback, answer } = question;
   const isValue = kind === "value";
-  const Form = isValue ? ValueForm : SameHouseForm;
+  const Form = isPlace ? PlaceForm : isValue ? ValueForm : SameHouseForm;
   return (
     <>
       {isChange && (

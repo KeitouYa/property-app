@@ -62,6 +62,8 @@ export function describeChange({ action, field, oldValue, newValue }: Pick<Histo
       return "closed a question";
     case "drop-answer":
       return "dropped an answer";
+    case "questioned":
+      return `put the ${fieldLabel(field!)} ${formatValue(field!, newValue)} on hold`;
   }
   if (!field) return "answered whether houses are the same";
   const label = fieldLabel(field);

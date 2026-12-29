@@ -33,12 +33,13 @@ const isIds = (value: unknown): value is string[] => isList(value) && value.ever
 /** null if it isn't an answer we know. */
 function readInput(input: unknown): AnswerInput | null {
   if (typeof input !== "object" || input === null || !("how" in input)) return null;
-  const { how, value, text, field, same, notSame, keep } = input as Record<string, unknown>;
+  const { how, value, text, field, zip, state, same, notSame, keep } = input as Record<string, unknown>;
   if (how === "empty") return { how };
   if (how === "pick" && isValue(value)) return { how, value };
   if (how === "type" && typeof text === "string") {
     return { how, text: text.slice(0, 200), field: field === "arv_estimate" ? field : undefined };
   }
+  if (how === "place" && typeof zip === "string" && typeof state === "string") return { how, zip: zip.slice(0, 200), state: state.slice(0, 200) };
   if (how === "houses" && isIds(same) && isIds(notSame) && typeof keep === "string") return { how, same, notSame, keep };
   return null;
 }

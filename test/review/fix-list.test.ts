@@ -90,14 +90,14 @@ describe("what the page says about each problem", () => {
       "We got this house once, and the price says $12. That can't be right. Do you know the real price?"],
     ["two that can't be right", [{ list_price: "12" }, { source: "LEGACY", list_price: "13" }], "Price: $12 and $13 can't be right",
       "We got this house twice, and the price says $12 and $13. That can't be right. Do you know the real price?"],
-    ["a price that isn't a number", [{ list_price: "call me" }], "Price: \"call me\" isn't a number",
-      "We got this house once, and the price says \"call me\". That isn't a number. Do you know the real price?"],
+    ["a price that isn't a number", [{ list_price: "call me" }], "Price: can't read \"call me\"",
+      "We got this house once, and the price says \"call me\". We can't read that as a number. Do you know the real price?"],
     ["a price that doesn't fit the ARV", [{ list_price: "30000", arv_estimate: "300000" }], "Price $30,000 doesn't fit the ARV of $300,000",
       "The price is $30,000 and the ARV is $300,000. The price is 10% of the ARV, so one of them can be wrong. Which one is wrong?"],
     ["no city", [{ city: "" }], "City is missing", "The city is missing, and we need it to know which house this is. Do you know the city?"],
     ["a state that doesn't exist", [{ state: "ZZ" }], "\"ZZ\" isn't a US state", "\"ZZ\" isn't a US state. Do you know the real state?"],
     ["a ZIP from another state", [{ zip: "30301" }], "ZIP 30301 isn't in TX, so one of them is wrong",
-      "ZIP 30301 isn't in TX, so one of them is wrong. Do you know the right ZIP?"],
+      "ZIP 30301 isn't in TX, so one of them is wrong. Which one?"],
     ["an address without a number", [{ address: "Oak St" }], "Address: \"Oak St\" isn't complete",
       "The address says \"Oak St\". It needs a house number and a street. Do you know the full address?"],
     ["two different units in one row", [{ address: "12 Oak St Unit A", unit: "B" }], "The address says unit A, but the unit column says B",
@@ -109,7 +109,7 @@ describe("what the page says about each problem", () => {
   });
 
   test.each<[string, RawRow[], string, string]>([
-    ["a unit that is missing", [{}, { address: "12 Oak St Unit A" }], "A unit is missing. Could be the same house as 12 Oak St Unit A",
+    ["a unit that is missing", [{}, { address: "12 Oak St Unit A" }], "The unit is missing. It could be Unit A",
       "We got this address with and without a unit. Is this the same house?"],
     ["two ZIPs", [{}, { zip: "75201" }], "Same address, but different ZIPs: 75236, 75201",
       "Same address, but different ZIPs: 75236, 75201. Is this the same house?"],
@@ -118,6 +118,15 @@ describe("what the page says about each problem", () => {
     expect(await list()).toEqual([`1 12 Oak St: ${short}`]);
     const { story, ask } = await open(await theQuestion("kind <> 'look-alike'"));
     expect(`${story} ${ask}`).toBe(long);
+  });
+
+  test("only the listing without a unit is missing one", async () => {
+    await uploaded(csv({}, { address: "12 Oak St Unit 2" }, { address: "12 Oak St Unit 3" }));
+    const { houses } = await readHouseList("all", "");
+    const other = "Another listing at this address has no unit. It could be this one";
+    expect(houses.map((house) => [house.values.unit, house.waiting.map((w) => w.text)])).toEqual([
+      [null, ["The unit is missing. It could be Unit 2 or Unit 3"]], ["2", [other]], ["3", [other]],
+    ]);
   });
 
   test("the same words are on the list of houses and on the house", async () => {

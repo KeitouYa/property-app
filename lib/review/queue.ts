@@ -29,7 +29,7 @@ export async function readQueue(): Promise<Queue> {
        ORDER BY about, status = 'open' DESC, answered_at DESC
      ) q
      ORDER BY q.kind <> 'value', split_part(q.about, '|', 4) <> 'rows-disagree',
-       CASE WHEN split_part(q.about, '|', 4) = 'price-vs-arv' THEN 'list_price' ELSE q.field END,
+       CASE split_part(q.about, '|', 4) WHEN 'price-vs-arv' THEN 'list_price' WHEN 'zip-state-mismatch' THEN 'zip' ELSE q.field END,
        (SELECT min(house_id) FROM question_houses WHERE question_id = q.id), q.id`,
   );
   const items = (isLookAlike: boolean) =>

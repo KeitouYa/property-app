@@ -1,0 +1,17 @@
+record_id,id,address,city,state,zip,property_type,beds,baths,sqft,year_built,lot_sqft,list_price,arv_estimate,repair_estimate,rent_estimate_monthly,days_listed,status,source,listed_date,notes
+R0188,P121,48 Habersham Way,Atlanta,GA,30305,Single Family,5,3.5,4120,1998,21780,$1.2M,1450000,85000,6200,11,Active,agent spreadsheet,2026-12-14,
+R0189,P122,2217 Edgefield Ave,Dallas,TX,75224,Single Family,3,2,1640,1952,7405,call agent,285000,34000,2050,6,New,agent spreadsheet,2026-12-19,owner wants a quick close
+R0190,P030,4347 Ash Ave,Indianapolis,IN,46291,Single Family,4,3,2917,2009,12540,309000,420000,53000,3520,7,Active,Partner Feed,2026-12-18,
+R0191,P123,1560 Kimball Ave,Memphis,TN,75216,Single Family,3,1,1210,1949,6970,88000,142000,26000,1150,20,Active,county_records,2026-12-03,
+R0192,P124,910 Birch Ave Unit 2,Houston,TX,77006,Townhouse,2,2,1180,2003,2400,179000,231000,14000,1720,9,Active,Partner Feed,2026-12-16,
+R0193,P125,910 Birch Ave #3,Houston,TX,77006,Townhouse,2,2,1240,2003,2400,186000,240000,12000,1780,9,Active,Partner Feed,2026-12-16,
+R0194,P126,910 Birch Ave,Houston,TX,77006,Townhouse,2,2,1180,2003,2400,182000,235000,15000,1740,25,Active,LEGACY,2026-11-30,tenant in place
+R0195,P127,1812 north juniper street,FORT WORTH,Texas,76104-2231,Single Family,3,2,1510,1961,8050,"$164,500",228000,31000,1690,12,active,Legacy System,13-12-2026,
+R0196,P128,,Indianapolis,IN,46220,Duplex,4,2,1890,1940,5600,139000,205000,38000,2100,15,Active,county_records,2026-12-10,address to follow
+R0197,P129,Hickory Ln,Memphis,TN,38104,Duplex,4,2,2010,1956,7100,121000,176000,29000,1880,18,Active,manual entry,2026-12-08,
+R0198,P130,631 Gladstone Ave,Indianapolis,IN,46201,Single Family,3,1.5,1390,1938,5230,45000,310000,40000,1450,10,Active,manual entry,2026-12-15,
+R0199,P131,1027 Oglethorpe Ave,Atlanta,GA,30310,Single Family,3,2,1475,1946,8300,198000,272000,36000,1820,30,Under Contract,Partner Feed,03/04/2026,
+R0200,P114,7894 Juniper Blvd,Atlanta,GA,30372,Duplex,5,2,2665,1967,7502,153000,165000,36000,1750,22,Active,county_records,2026-12-01,
+R0201,P043,7262 Elm St,Atlanta,GA,30353,Single Family,4,3,3082,2008,6547,172000,252000,33000,1520,5,Active,agent spreadsheet,2026-12-20,price reduced
+R0202,P013,3240 Elm Ct,Kansas City,MO,64111,Single Family,3,2,1071,1967,10912,128000,171000,23000,1120,13,Active,Partner Feed,2026-12-14,
+R0203,P132,3491 Ash St,Kansas City,KS,66103,Single Family,3,1.5,1330,1951,6100,132000,189000,24000,1390,14,New,county_records,2026-12-11,

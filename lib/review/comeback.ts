@@ -51,6 +51,8 @@ export async function findComebacks(db: Pool | PoolClient, asked: Asked[]): Prom
 
 /** The answer that counts now for the value we ask about. */
 function standingAnswer({ question, houses: [{ house }] }: Asked): SavedAnswer | undefined {
+  // It isn't a new value: the ZIP and the state don't match.
+  if (ruleOf(question) === "zip-state-mismatch") return undefined;
   const field = ruleOf(question) === "price-vs-arv" ? "arv_estimate" : question.field!;
   return house.fields[field].answer as SavedAnswer | undefined;
 }

@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { buildFrom, byHouse, type HouseRows, type Id, loadHouses, type SavedRow } from "../importing/houses";
-import { type House, type HouseField, isSame, type Value } from "../merging/house";
+import { type FieldChoice, type House, type HouseField, isSame, type Value } from "../merging/house";
 
 export type QuestionKind = "value" | "missing-unit" | "zip-conflict" | "look-alike";
 
@@ -41,8 +41,8 @@ export interface Choice {
   rows: Origin[];
   /** Who typed this value earlier. */
   by: string | null;
-  /** The house has this value now. */
-  inUse: boolean;
+  /** If this is the value the house has, or had before the question came up. */
+  note: string | null;
 }
 
 /** A house in a question, with the groups of rows it is made of. */
@@ -105,6 +105,20 @@ export function versionOf({ status, answeredAt }: SavedQuestion): string {
 
 export const ruleOf = ({ kind, about }: Pick<SavedQuestion, "kind" | "about">) => (kind === "value" ? about.split("|")[3] : null);
 
+/** Questions where the ZIP or the state can be the wrong one, so the person can change both. */
+export const isAboutPlace = (question: Pick<SavedQuestion, "kind" | "about" | "field">) =>
+  ruleOf(question) === "zip-state-mismatch" || question.field === "state";
+
+/** The values a person still has to decide on, so nobody can use them yet. */
+export function undecidedFields(question: Pick<SavedQuestion, "kind" | "about" | "field">): HouseField[] {
+  const rule = ruleOf(question);
+  // The person checks both, because either one can be wrong.
+  if (rule === "price-vs-arv") return ["list_price", "arv_estimate"];
+  if (rule === "zip-state-mismatch") return ["state", "zip"];
+  if (question.kind === "zip-conflict") return ["zip"];
+  return question.field ? [question.field] : [];
+}
+
 /** Which houses a person merged into which, as from -> to. */
 export type Merges = Map<Id, Id>;
 
@@ -164,8 +178,14 @@ export const originOf = ({ values }: SavedRow): Origin => ({ source: values.sour
 /** Listings without a date come last. */
 export const newestFirst = (a?: Origin, b?: Origin) => (b?.listedDate ?? "").localeCompare(a?.listedDate ?? "");
 
+/** A value that isn't decided is not in use: the download leaves it empty. */
+function describeUse(status: FieldChoice["status"], wasDecided: boolean): string {
+  if (status !== "questioned") return "In use now";
+  return wasDecided ? "Earlier pick" : "From before";
+}
+
 export function describeChoice(house: House, field: HouseField, value: Value): Choice {
-  const { values, answer, value: now } = house.fields[field];
+  const { values, answer, value: now, status } = house.fields[field];
   const found = values.filter((v) => isSame(v.value, value) && v.state !== "other-address");
   const newest = found.filter((v) => v.state !== "older");
   // A price someone chose can have become an older one since.
@@ -174,6 +194,6 @@ export function describeChoice(house: House, field: HouseField, value: Value): C
     value,
     rows: rows.map((v) => originOf(v.row as SavedRow)).sort(newestFirst),
     by: rows.length === 0 ? (answer?.by ?? null) : null,
-    inUse: isSame(value, now),
+    note: isSame(value, now) ? describeUse(status, answer !== undefined) : null,
   };
 }

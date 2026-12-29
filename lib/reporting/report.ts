@@ -4,7 +4,7 @@ import { type ImportSummary, readImports } from "../importing/list";
 import { countProblems, type HouseInFile, type Problem } from "./problems";
 import type { ReadyCount } from "./readiness";
 
-/** Rows from one source in one file. `bad` ones have a missing or clearly wrong value. */
+/** Rows from one source in one file. `bad` ones have a value that is missing, clearly wrong or can't be read. */
 export interface SourceCount {
   rows: number;
   bad: number;

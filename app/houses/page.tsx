@@ -74,7 +74,9 @@ export default async function Houses({ searchParams }: { searchParams: Promise<R
 /** What is wrong, or that nothing is, and the price. */
 function Facts({ house: { waiting, missing, values } }: { house: HouseLine }) {
   const isReady = waiting.length + missing.length === 0;
-  const price = values.list_price;
+  // A price nobody decided on yet is empty in the download too.
+  const isDecided = !waiting.some(({ undecided }) => undecided.includes("list_price"));
+  const price = isDecided ? values.list_price : null;
   return (
     <>
       {waiting.map(({ id, text }) => (

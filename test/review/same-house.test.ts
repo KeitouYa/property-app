@@ -137,4 +137,27 @@ describe("the same address, but not sure it's one house", () => {
     expect(none).not.toBe(b);
     expect(await openIds()).toEqual([]);
   });
+
+  test("two different units can't be one house", async () => {
+    await uploaded(csv({}, { address: "12 Oak St Unit 2" }, { address: "12 Oak St #3" }));
+    const id = await theQuestion("kind = 'missing-unit'");
+    const [none, two, three] = (await open(id)).houses.map((h) => h.id);
+    const before = await snapshot();
+    for (const keep of [none, two, three]) {
+      await expect(answer(id, { how: "houses", same: [two, three], notSame: [], keep })).rejects.toThrow("Unit 2 and Unit 3 are different units");
+    }
+    expect(await snapshot()).toEqual(before);
+    expect(await query("SELECT * FROM changes WHERE action = 'answer'")).toEqual([]);
+
+    expect(await answer(id, { how: "houses", same: [two], notSame: [three], keep: two })).toMatchObject({ status: "saved" });
+    expect(await readReadiness()).toMatchObject({ total: 2, ready: 2 });
+  });
+
+  test("a unit that was merged earlier still counts, even if its address wasn't kept", async () => {
+    await uploaded(csv({}, { address: "12 Oak St Unit 2" }));
+    await sameHouse(await theQuestion(), "12 Oak St, Dallas", ["12 Oak St Unit 2"], "12 Oak St, Dallas");
+    await uploaded(csv({ address: "12 Oak St Unit 3" }));
+    const id = await theQuestion("kind = 'missing-unit'");
+    await expect(sameHouse(id, "12 Oak St, Dallas", ["12 Oak St Unit 3"])).rejects.toThrow("Unit 2 and Unit 3 are different units");
+  });
 });

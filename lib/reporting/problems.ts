@@ -175,6 +175,7 @@ function labelOf(rule: string, field: string | null): string {
     case "value-missing":
       return `${Name} missing`;
     case "number-unreadable":
+      return `${Name} can't be read`;
     case "outside-limit":
       return `${Name} clearly wrong`;
     case "state-unknown":
@@ -189,7 +190,7 @@ function labelOf(rule: string, field: string | null): string {
     case "rows-disagree":
       return `${Name}: rows disagree`;
     case "missing-unit":
-      return "Same address, but a unit is missing";
+      return "Same address, with and without a unit";
     case "zip-conflict":
       return "Same address, but different ZIPs";
     default:

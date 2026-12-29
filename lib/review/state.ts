@@ -3,12 +3,19 @@ import type { Id } from "../importing/houses";
 import { HOUSE_FIELDS, type HouseField } from "../merging/house";
 import { type Comeback, findComebacks } from "./comeback";
 import { describeProblem } from "./problem";
-import { findQuestions, loadAsked } from "./question";
+import { findQuestions, loadAsked, undecidedFields } from "./question";
 
 /** Why a house isn't ready. It is ready when both lists are empty. */
 export interface HouseState {
   /** Decisions a person still has to make. */
-  waiting: { id: Id; field: HouseField | null; text: string; comeback: Comeback | null }[];
+  waiting: {
+    id: Id;
+    field: HouseField | null;
+    /** The values we can't use until then. They are empty in the download. */
+    undecided: HouseField[];
+    text: string;
+    comeback: Comeback | null;
+  }[];
   /** Fields without a value that nobody is asked about. */
   missing: HouseField[];
 }
@@ -38,7 +45,8 @@ export async function readStates(houses: Id[]): Promise<Map<Id, HouseState>> {
   for (const item of asked) {
     const { id, field } = item.question;
     for (const house of about.get(id)!) {
-      states.get(house)!.waiting.push({ id, field, text: describeProblem(item), comeback: comebacks.get(id) ?? null });
+      const undecided = undecidedFields(item.question);
+      states.get(house)!.waiting.push({ id, field, undecided, text: describeProblem(item, house), comeback: comebacks.get(id) ?? null });
     }
   }
   for (const { house_id, field } of empty.rows) states.get(house_id)!.missing.push(field);

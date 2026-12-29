@@ -1,4 +1,4 @@
-import { fieldLabel } from "../cleaning/text";
+import { fieldLabel, tidySpaces } from "../cleaning/text";
 import { getPool } from "../db";
 import type { Id, SavedRow } from "../importing/houses";
 import { type House, HOUSE_FIELDS, type HouseField, type Value } from "../merging/house";
@@ -10,6 +10,7 @@ import {
   describeChoice,
   describeMerge,
   findQuestion,
+  isAboutPlace,
   loadAsked,
   type Merge,
   newestFirst,
@@ -39,6 +40,8 @@ export interface QuestionView {
   field: HouseField | null;
   /** The rule that raised it. Only for a question about a value. */
   rule: string | null;
+  /** The ZIP or the state can be the wrong one, so the person can change both. */
+  isPlace: boolean;
   /** What happened. Empty for a house that comes back, because `comeback` says it then. */
   story: string;
   ask: string;
@@ -49,8 +52,8 @@ export interface QuestionView {
   seen: Value[];
   /** The one with the newest listing first. */
   choices: Choice[];
-  /** Values that are outside the limits or can't be read. */
-  wrong: (Origin & { original: string })[];
+  /** Values that are outside the limits or can't be read. For a place, the ZIP and state of every row. */
+  wrong: (Origin & { original: string; why: string | null })[];
   /** For a question about houses, the one to compare the others with comes first. */
   houses: HouseCard[];
   /** `house` is the one it is about now. null if houses stay separate. */
@@ -72,6 +75,7 @@ export async function readQuestion(id: Id): Promise<QuestionView | null> {
     kind,
     field,
     rule: ruleOf(question),
+    isPlace: isAboutPlace(question),
     ...describeStory(asked, comeback !== null),
     comeback,
     status,
@@ -83,13 +87,25 @@ export async function readQuestion(id: Id): Promise<QuestionView | null> {
   if (houses.length === 0) return { ...base, seen: [], choices: [], wrong: [] };
   const { house } = houses[0];
   const { candidates, values } = house.fields[field!];
+  if (base.isPlace) {
+    const rows = values.filter((v) => v.state !== "other-address").map(({ row }) => ({
+      ...originOf(row as SavedRow),
+      original: `${tidySpaces(row.raw.zip ?? "") || "No ZIP"}, ${tidySpaces(row.raw.state ?? "") || "no state"}`,
+      why: null,
+    }));
+    return { ...base, seen: candidates, choices: [], wrong: rows.sort(newestFirst) };
+  }
   return {
     ...base,
     seen: candidates,
     choices: candidates.map((value) => describeChoice(house, field!, value)).sort((a, b) => newestFirst(a.rows[0], b.rows[0])),
     wrong: values
       .filter((v) => v.state === "wrong")
-      .map(({ row }) => ({ ...originOf(row as SavedRow), original: row.raw[field!] ?? "" }))
+      .map(({ row }) => ({
+        ...originOf(row as SavedRow),
+        original: row.raw[field!] ?? "",
+        why: row.findings.some((f) => f.field === field && f.rule === "number-unreadable") ? "Can't be read" : "Can't be right",
+      }))
       .sort(newestFirst),
   };
 }

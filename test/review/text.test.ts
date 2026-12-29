@@ -27,6 +27,10 @@ test("says what a person changed", () => {
   expect(describeChange({ ...answer, newValue: null })).toBe("changed the price from $200,000 to empty");
 });
 
+test("says that a new file put a value on hold", () => {
+  expect(describeChange({ action: "questioned", field: "list_price", oldValue: 322000, newValue: 322000 })).toBe("put the price $322,000 on hold");
+});
+
 test("no rule says that something changed into what it already was", () => {
   const rows = cleanFile(readCsv(readFileSync("data/messy-properties.csv")), "2026-12-29");
   const lines = rows.flatMap((row) => row.findings).filter((f) => f.action === "fix").map((f) => describeChange(f));

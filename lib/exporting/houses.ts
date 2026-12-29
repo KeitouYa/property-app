@@ -2,7 +2,7 @@ import { tidySpaces } from "../cleaning/text";
 import { inTransaction } from "../db";
 import { buildFrom, byHouse, type Id, loadHouses, type SavedRow } from "../importing/houses";
 import { type House, HOUSE_FIELDS, type HouseField, type Value } from "../merging/house";
-import { describeChoice, ruleOf, type SavedQuestion } from "../review/question";
+import { describeChoice, ruleOf, type SavedQuestion, undecidedFields } from "../review/question";
 import { fieldName, formatPlace, formatValue } from "../review/text";
 import type { Cell } from "./csv";
 
@@ -20,7 +20,7 @@ export const EXPORT_COLUMNS = [
 
 /**
  * Every house we have, one per row, with the column names first. A value that is waiting for a person
- * is left empty, even when the site still shows the one from before. `site` is where the house pages are.
+ * is left empty, even when we had one before. `site` is where the house pages are.
  */
 export async function readExport(site: string): Promise<Cell[][]> {
   const { houses, readiness, questions } = await inTransaction(async (client) => {
@@ -79,14 +79,6 @@ export async function readExport(site: string): Promise<Cell[][]> {
 function describeReadiness({ missing, waiting }: { missing: boolean; waiting: boolean }): string {
   if (waiting) return missing ? "Waiting for a person, missing information" : "Waiting for a person";
   return missing ? "Missing information" : "Ready to use";
-}
-
-/** The values a person still has to decide on. */
-function undecidedFields(question: OpenQuestion): HouseField[] {
-  // The person checks both, because either one can be wrong.
-  if (ruleOf(question) === "price-vs-arv") return ["list_price", "arv_estimate"];
-  if (question.kind === "zip-conflict") return ["zip"];
-  return question.field ? [question.field] : [];
 }
 
 /** "Price: $322,000 (LEGACY) or $341,000 (county_records)" */

@@ -455,6 +455,11 @@ fieldset {
 .choice label {
   font-weight: 400;
 }
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
 
 .base {
   padding: 0.75rem;
@@ -542,8 +547,7 @@ tbody,
   line-height: 1.6667;
 }
 
-.choices td:last-child,
-.choices .soft {
+.choices td:last-child {
   white-space: nowrap;
 }
 

@@ -36,12 +36,15 @@ function wrongValues(house: House, field: HouseField): string[] {
   return [...new Set(texts)];
 }
 
-/** What is wrong, in a few words: "Price: $322,000 or $341,000" */
-export function describeProblem({ question, houses }: Asked): string {
+/**
+ * What is wrong, in a few words: "Price: $322,000 or $341,000". `about` is the house whose page it is on.
+ * Without it, it is about the first one, like in the list of houses to fix.
+ */
+export function describeProblem({ question, houses }: Asked, about = houses[0]?.id): string {
   const { kind, reason } = question;
   if (houses.length === 0) return "This house is no longer here";
   if (kind === "look-alike") return describeOthers("Looks like", houses);
-  if (kind === "missing-unit") return describeOthers("A unit is missing. Could be the same house as", houses);
+  if (kind === "missing-unit") return describeMissingUnit(houses, about);
   if (kind === "zip-conflict") return reason;
 
   const field = question.field!;
@@ -55,7 +58,7 @@ export function describeProblem({ question, houses }: Asked): string {
     case "outside-limit":
       return `${fieldName(field)}: ${joinWords(wrongValues(house, field))} can't be right`;
     case "number-unreadable":
-      return `${fieldName(field)}: ${joinWords(wrongValues(house, field))} isn't a number`;
+      return `${fieldName(field)}: can't read ${joinWords(wrongValues(house, field))}`;
     case "place-missing":
       return `${fieldName(field)} is missing`;
     case "address-incomplete":
@@ -67,6 +70,15 @@ export function describeProblem({ question, houses }: Asked): string {
 
 function describeOthers(start: string, [, ...others]: ComparedHouse[]): string {
   return `${start} ${others.length === 1 ? formatStreet(others[0].house) : `${others.length} other houses`}`;
+}
+
+/** Only the listing without a unit misses something. The others could be the one it is about. */
+function describeMissingUnit(houses: ComparedHouse[], about: string): string {
+  const unitOf = ({ house }: ComparedHouse) => house.fields.unit.value;
+  const self = houses.find((house) => house.id === about);
+  if (self && unitOf(self) !== null) return "Another listing at this address has no unit. It could be this one";
+  const units = houses.flatMap((house) => unitOf(house) ?? []);
+  return `The unit is missing. It could be ${units.length > 4 ? `one of ${units.length} units` : joinWords(units.map((unit) => `Unit ${unit}`), "or")}`;
 }
 
 /** What happened, and what we ask. For a house that was asked about before, only the question. */
@@ -96,7 +108,7 @@ export function describeStory({ question, houses }: Asked, isAgain: boolean): { 
     case "outside-limit":
       return { story: `We got this house ${again}, and the ${label} says ${wrong}. That can't be right.`, ask: `Do you know the real ${label}?` };
     case "number-unreadable":
-      return { story: `We got this house ${again}, and the ${label} says ${wrong}. That isn't a number.`, ask: `Do you know the real ${label}?` };
+      return { story: `We got this house ${again}, and the ${label} says ${wrong}. We can't read that as a number.`, ask: `Do you know the real ${label}?` };
     case "price-vs-arv": {
       const [price, arv] = (["list_price", "arv_estimate"] as const).map((name) => possibleValues(house, name)[0]);
       const percent = Math.round((Number(price) * 100) / Number(arv));
@@ -108,7 +120,7 @@ export function describeStory({ question, houses }: Asked, isAgain: boolean): { 
     case "state-unknown":
       return { story: `${reason}.`, ask: "Do you know the real state?" };
     case "zip-state-mismatch":
-      return { story: `${reason}.`, ask: "Do you know the right ZIP?" };
+      return { story: `${reason}.`, ask: "Which one?" };
     case "address-incomplete":
       return { story: `The address says "${value}". It needs a house number and a street.`, ask: "Do you know the full address?" };
     default:

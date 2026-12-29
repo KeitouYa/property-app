@@ -24,12 +24,33 @@ test("ignores the invisible mark Excel puts at the start, and spaces around colu
   expect(readCsv(bytes("\uFEFFaddress , city\n1 Oak St,Dallas"))).toEqual([{ address: "1 Oak St", city: "Dallas" }]);
 });
 
+describe("columns without a name", () => {
+  const oak = { address: "1 Oak St", city: "Dallas" };
+  const elm = { address: "2 Elm St", city: "Houston" };
+  test.each([
+    ["one at the end", "address,city,\n1 Oak St,Dallas,\n2 Elm St,Houston,\n"],
+    ["a few at the end", "address,city,,,\n1 Oak St,Dallas,,,\n2 Elm St,Houston,,,\n"],
+    ["only spaces in them", "address,city, ,\n1 Oak St,Dallas,  ,\n2 Elm St,Houston,, \n"],
+    ["one in the middle", "address,,city\n1 Oak St,,Dallas\n2 Elm St,,Houston\n"],
+    ["only in the rows", "address,city\n1 Oak St,Dallas,,\n2 Elm St,Houston,,\n"],
+    ["only in some rows, as Excel can save them", "address,city,,\n1 Oak St,Dallas,,\n2 Elm St,Houston\n"],
+  ])("are ignored when they are empty: %s", (_what, text) => {
+    expect(readCsv(bytes(text))).toEqual([oak, elm]);
+  });
+
+  test("get their place as a name when they have values, so nothing is lost", () => {
+    expect(readCsv(bytes("address,city,,\n1 Oak St,Dallas,,call first\n2 Elm St,Houston,,\n"))).toEqual([
+      { ...oak, "column 4": "call first" }, { ...elm, "column 4": "" },
+    ]);
+  });
+});
+
 describe("a file we can't read safely is stopped with a message", () => {
   test.each([
     ["is empty", bytes(""), "The file is empty"],
     ["has only column names", bytes("address,city,state\n"), "The file has no rows"],
-    ["has a row with a value too many", bytes("address,city\n1 Oak St,Dallas\n2 Oak St,Dallas,TX\n"), "line 3"],
-    ["has a row with a value missing", bytes("address,city\n1 Oak St\n"), "line 2"],
+    ["has a row with a value too many", bytes("address,city\n1 Oak St,Dallas\n2 Oak St,Dallas,TX\n"), "Line 3 has 3 values, but there are 2 columns"],
+    ["has a row with a value missing", bytes("address,city\n1 Oak St\n"), "Line 2 has 1 value, but there are 2 columns"],
     ["has the same column twice", bytes("address,city,city\n1 Oak St,Dallas,Houston\n"), "more than once: city"],
     ["has an open quote", bytes('address,city\n"1 Oak St,Dallas\n'), "can't be read as a CSV"],
     ["is an Excel workbook", new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00]), "CSV UTF-8"],

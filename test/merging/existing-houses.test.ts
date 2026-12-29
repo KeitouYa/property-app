@@ -34,13 +34,13 @@ describe("where new rows go", () => {
   test("once a person says those are one house, a row with either ZIP or none joins it", () => {
     const [a, b, newA, newB, blank, other] = rows({}, { zip: "75201" }, {}, { zip: "75201" }, { zip: "" }, { zip: "75999" });
     const key = "12 oak st||dallas|tx";
-    const merged = [{ key, mergedAs: "1" }, { key, mergedAs: "1" }];
+    const merged = [{ key, zips: ["75236"], mergedAs: "1" }, { key, zips: ["75201"], mergedAs: "1" }];
     expect(names(groupRows([newA, newB, blank, other], [[a], [b]], merged))).toEqual(["R1 R3 R5", "R2 R4", "R6"]);
   });
 
   test("a row joins a house whose address a person corrected", () => {
     const [noCity, dallas] = rows({ city: "" }, {});
-    const corrected = [{ key: "12 oak st||dallas|tx", mergedAs: "1" }];
+    const corrected = [{ key: "12 oak st||dallas|tx", zips: ["75236"], mergedAs: "1" }];
     expect(names(groupRows([dallas], [[noCity]], corrected))).toEqual(["R1 R2"]);
     expect(names(groupRows([dallas], [[noCity]]))).toEqual(["R1", "R2"]);
   });

@@ -76,7 +76,7 @@ test("the prices to choose from have the newest listing first, and ones without 
     [220000, "Partner Feed 2026-05-01"],
     [210000, "manual entry null"],
   ]);
-  expect(wrong).toEqual([{ source: "agent spreadsheet", listedDate: "2026-09-01", original: "12" }]);
+  expect(wrong).toEqual([{ source: "agent spreadsheet", listedDate: "2026-09-01", original: "12", why: "Can't be right" }]);
 });
 
 describe("saving an answer", () => {
@@ -109,8 +109,11 @@ describe("saving an answer", () => {
   test.each([
     ["9,999", "limits of 10000 to 5000000"],
     ["5000001", "limits of 10000 to 5000000"],
-    ["about 200k", "can't be read"],
-    ["-200000", "can't be read"],
+    ["about 200k", 'We can\'t read "about 200k". Type only digits'],
+    ["-200000", 'We can\'t read "-200000". Type only digits'],
+    ["$1.2M", 'We can\'t read "$1.2M". Type the full number: 1200000'],
+    ["1.25 million", "Type the full number: 1250000"],
+    ["$250k", "Type the full number: 250000"],
     [" ", "Type a value"],
   ])("refuses %s as a price", async (text, message) => {
     await uploaded(csv({ list_price: "12" }));
@@ -173,11 +176,12 @@ describe("a new file after an answer", () => {
     await uploaded(csv({ ...COUNTY, list_price: "190000", listed_date: "2026-11-01" }));
     expect(await valueOf("12 Oak St")).toEqual({ status: "questioned", value: 210000 });
     const id = await theQuestion();
-    expect((await open(id)).choices.map((c) => [c.value, c.inUse, c.rows[0].source])).toEqual([
-      [190000, false, "county_records"], [200000, false, "LEGACY"], [210000, true, "county_records"],
+    expect((await open(id)).choices.map((c) => [c.value, c.note, c.rows[0].source])).toEqual([
+      [190000, null, "county_records"], [200000, null, "LEGACY"], [210000, "Earlier pick", "county_records"],
     ]);
     await answer(id, pick(190000), { by: "Sam" });
     expect(await valueOf("12 Oak St")).toEqual({ status: "person", value: 190000 });
+    expect((await open(id)).choices.find((c) => c.value === 190000)).toMatchObject({ note: "In use now" });
     expect(await openIds()).toEqual([]);
   });
 

@@ -198,7 +198,7 @@ function Sources({ report }: { report: Report }) {
   return (
     <details>
       <summary>Which source sends the worst data</summary>
-      <p className="soft">Rows with a missing or clearly wrong value, worst first.</p>
+      <p className="soft">Rows with a value that is missing, clearly wrong or can&apos;t be read. Worst first.</p>
       <table className="numbers">
         <thead>
           <tr>

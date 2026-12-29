@@ -9,7 +9,8 @@ export const describeRow = ({ source, fileName, rowNumber }: FileRow) => `${sour
 
 /** Every value and where it came from. The ones with a problem are first. */
 export function HouseValues({ house }: { house: HouseDetails }) {
-  const open = new Map(house.waiting.map(({ field, text }) => [field, text]));
+  const open = new Set(house.waiting.flatMap(({ undecided }) => undecided));
+  const asked = new Set(house.waiting.map(({ field }) => field));
   const isProblem = ({ field }: FieldDetails) => open.has(field) || house.missing.includes(field);
   const isOneRow = house.listings.length === 1;
   const values = house.values
@@ -28,10 +29,15 @@ export function HouseValues({ house }: { house: HouseDetails }) {
               <th scope="row">{fieldName(details.field)}</th>
               <td>
                 <strong className={isProblem(details) ? "wait" : undefined}>
-                  {details.value !== null ? formatValue(details.field, details.value) : open.has(details.field) ? "Not decided yet" : "Missing"}
+                  {open.has(details.field) ? "Not decided yet" : details.value !== null ? formatValue(details.field, details.value) : "Missing"}
                 </strong>
+                {open.has(details.field) && details.value !== null && (
+                  <span className="soft">
+                    We don&apos;t use {formatValue(details.field, details.value)} until someone decides, so it&apos;s empty in the download
+                  </span>
+                )}
                 {isOneRow ? <OneRowNotes details={details} /> : <Notes details={details} />}
-                {details.answered && !open.has(details.field) && <Link href={`/review/${details.answered}?change`}>Change this answer</Link>}
+                {details.answered && !asked.has(details.field) && <Link href={`/review/${details.answered}?change`}>Change this answer</Link>}
               </td>
             </tr>
           ))}

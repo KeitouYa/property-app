@@ -10,10 +10,10 @@ import { countReady, saveReadiness } from "../reporting/readiness";
 import {
   type Change,
   createHouses,
+  describeKnown,
   type HouseRows,
   type Id,
   loadHouses,
-  matchKey,
   saveChanges,
   type SavedRow,
   updateHouses,
@@ -93,7 +93,7 @@ async function save(
   const grouped = groupRows(
     accepted,
     known.map((group) => group.rows),
-    known.map((group) => ({ key: matchKey(group), mergedAs: group.houseId })),
+    known.map(describeKnown),
   );
   const newIds = await createHouses(client, grouped.slice(known.length));
   const groups: HouseRows[] = grouped.map((rows, i) => {

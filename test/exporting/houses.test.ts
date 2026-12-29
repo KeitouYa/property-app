@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { GET } from "@/app/api/export/route";
 import { getPool } from "@/lib/db";
 import { EXPORT_COLUMNS } from "@/lib/exporting/houses";
+import { readHouseList } from "@/lib/review/house-list";
 import { fieldName } from "@/lib/review/text";
 import { HOUSE_FIELDS } from "@/lib/merging/house";
 import { readReadiness } from "@/lib/reporting/readiness";
@@ -89,7 +90,7 @@ describe("a value that is waiting for a person", () => {
     expect(await theHouse()).toMatchObject({ readiness: "Ready to use", still_open: "", list_price: "210000", zip: "75236" });
   });
 
-  test("is empty even when the site still shows the value from before", async () => {
+  test("is empty even when we had a value before", async () => {
     await uploaded(csv(LEGACY));
     await uploaded(csv(COUNTY));
     expect(await query("SELECT status FROM house_values WHERE field = 'list_price'")).toEqual([{ status: "questioned" }]);
@@ -114,6 +115,22 @@ describe("a value that is waiting for a person", () => {
       arv_estimate: "",
       still_open: "Price and ARV don't fit together: price $30,000 (manual entry), ARV $300,000 (manual entry)",
     });
+  });
+
+  test("a ZIP that isn't in the state: both are empty too", async () => {
+    await uploaded(csv({ zip: "30301" }));
+    expect(await theHouse()).toMatchObject({
+      state: "", zip: "", still_open: "ZIP: 30301 (manual entry). ZIP 30301 isn't in TX, so one of them is wrong",
+    });
+  });
+
+  test("the house page says the same values aren't decided", async () => {
+    await uploaded(csv({ zip: "30301", list_price: "30000" }));
+    const line = await theHouse();
+    const { houses } = await readHouseList("all", "");
+    const undecided = houses[0].waiting.flatMap((question) => question.undecided);
+    expect(undecided.sort()).toEqual(["arv_estimate", "list_price", "state", "zip"]);
+    expect(undecided.map((field) => line[field])).toEqual(["", "", "", ""]);
   });
 
   test("two ZIPs at one address: both ZIPs are empty, and each house points to the other", async () => {

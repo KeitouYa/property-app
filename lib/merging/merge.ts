@@ -30,6 +30,10 @@ export function mergeRows(rows: CleanRow[]): MergeResult {
 export interface Known {
   /** Differs from the key of its rows if a person corrected the address. */
   key: string | null;
+  /** The key its rows have, if a person corrected the state. A row with this mistake again needs the same ZIP too. */
+  oldKey?: string | null;
+  /** The ZIPs in its rows, and the one a person corrected it to. A row with any of these belongs to it. */
+  zips: string[];
   /** The same for houses that a person merged. */
   mergedAs: string;
 }
@@ -41,41 +45,55 @@ export interface Known {
 export function groupRows<Row extends CleanRow>(
   rows: Row[],
   existing: Row[][] = [],
-  about: Known[] = existing.map((group, i) => ({ key: houseKey(group[0].values), mergedAs: String(i) })),
+  about: Known[] = existing.map((group, i) => ({ key: houseKey(group[0].values), zips: zipsOf(group), mergedAs: String(i) })),
 ): Row[][] {
   const groups = existing.map((group) => [...group]);
+  const zips = about.map((known) => new Set(known.zips));
   const byKey = new Map<string, number[]>();
   about.forEach(({ key }, i) => {
     if (key) byKey.set(key, [...(byKey.get(key) ?? []), i]);
   });
 
-  for (const arriving of groupBy(rows, (row) => houseKey(row.values))) {
-    const indexes = byKey.get(houseKey(arriving[0].values) ?? "") ?? [];
-    const known = indexes.map((i) => groups[i]);
+  const start = (arriving: Row[]): number => {
+    zips.push(new Set(zipsOf(arriving)));
+    return groups.push([...arriving]) - 1;
+  };
+
+  for (const matching of groupBy(rows, (row) => houseKey(row.values))) {
+    const key = houseKey(matching[0].values);
+    const indexes = [...(byKey.get(key ?? "") ?? [])];
+    const withZip = (zip: string) => indexes.find((i) => zips[i].has(zip));
+    // The state in these rows is a mistake that a person already corrected.
+    const arriving = matching.filter((row) => {
+      const { zip } = row.values;
+      if (!key || !zip || withZip(zip) !== undefined) return true;
+      const corrected = about.findIndex((known, i) => known.oldKey === key && zips[i].has(zip));
+      if (corrected >= 0) groups[corrected].push(row);
+      return corrected < 0;
+    });
+    if (arriving.length === 0) continue;
+
     // A person said these are one house, so its rows can have more than one ZIP.
-    const isMerged = known.length > 1 && new Set(indexes.map((i) => about[i].mergedAs)).size === 1;
-    if (known.length <= 1 && zipsOf([...known.flat(), ...arriving]).length <= 1) {
-      if (known[0]) known[0].push(...arriving);
-      else groups.push(arriving);
+    const isMerged = indexes.length > 1 && new Set(indexes.map((i) => about[i].mergedAs)).size === 1;
+    const arrivingZips = zipsOf(arriving);
+    const fits = (known: Set<string>) => (known.size === 0 ? arrivingZips.length <= 1 : arrivingZips.every((zip) => known.has(zip)));
+    if (indexes.length <= 1 && fits(zips[indexes[0]] ?? new Set())) {
+      if (indexes.length === 1) groups[indexes[0]].push(...arriving);
+      else start(arriving);
       continue;
     }
     // Two valid ZIPs could be two houses, so a row only joins the one with its own ZIP.
     for (const row of arriving) {
       const { zip } = row.values;
-      const same = zip === null ? (isMerged ? known[0] : undefined) : known.find((group) => zipsOf(group).includes(zip));
-      if (same) {
-        same.push(row);
-        continue;
-      }
-      const group = [row];
-      known.push(group);
-      groups.push(group);
+      const same = zip === null ? (isMerged ? indexes[0] : undefined) : withZip(zip);
+      if (same === undefined) indexes.push(start([row]));
+      else groups[same].push(row);
     }
   }
   return groups;
 }
 
-function zipsOf(rows: CleanRow[]): string[] {
+export function zipsOf(rows: CleanRow[]): string[] {
   return [...new Set(rows.flatMap((row) => row.values.zip ?? []))];
 }
 
@@ -97,11 +115,12 @@ function findZipConflicts(houses: House[]): MatchReview[] {
   return groupBy(houses, (house) => keyOf(house))
     .filter((group) => group.length > 1)
     .map((group) => {
-      const zips = zipsOf(group.flatMap((house) => house.rows));
-      const reason =
-        zips.length > 1
-          ? `Same address, but different ZIPs: ${zips.join(", ")}`
-          : "Same address, but at least one row has no ZIP to compare";
+      const zips = group.map((house) => house.fields.zip.value);
+      const different = [...new Set(zips.filter((zip) => zip !== null))];
+      let reason = "Same address, but at least one row has no ZIP to compare";
+      if (different.length > 1) reason = `Same address, but different ZIPs: ${different.join(", ")}`;
+      // Only after a person corrected one of them.
+      else if (!zips.includes(null)) reason = "These houses have the same address and ZIP now";
       return { kind: "zip-conflict", key: keyOf(group[0])!, houses: group, reason };
     });
 }

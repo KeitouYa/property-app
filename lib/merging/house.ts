@@ -1,4 +1,4 @@
-import { priceToArvProblem } from "../cleaning/clean";
+import { priceToArvProblem, zipProblem } from "../cleaning/clean";
 import { fieldLabel } from "../cleaning/text";
 import type { Action, CleanRow, CleanValues, Finding } from "../cleaning/types";
 
@@ -144,8 +144,8 @@ function chooseValue(
     const kept = usable.find((v) => v.row === inUse);
     if (kept) {
       kept.state = "picked";
-      kept.reason = "Still used until a person decides";
-      const reason = "The rows disagree, so the house keeps the value it had until a person decides";
+      kept.reason = "What the house had before";
+      const reason = "The rows disagree, so a person decides";
       return { ...base, status: "questioned", value: kept.value, picked: kept, reason, hint };
     }
     return { ...base, status: "disagree", value: null, picked: null, reason: "The rows disagree, so a person decides", hint };
@@ -271,8 +271,9 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
       const unitProblem = rows.flatMap((row) => openFindings(row, "unit"))[0];
       if (unitProblem) issues.push(unitProblem);
     } else if (picked) {
-      // The ARV check is done again below, on the values the house ended up with.
-      issues.push(...openFindings(picked.row, field).filter((issue) => issue.rule !== "price-vs-arv"));
+      // Two values that don't fit together are checked below, with the ones the house ended up with.
+      const isAboutTwo = ({ rule }: Issue) => rule === "price-vs-arv" || rule === "zip-state-mismatch";
+      issues.push(...openFindings(picked.row, field).filter((issue) => !isAboutTwo(issue)));
     } else {
       const forPerson = rows.flatMap((row) => openFindings(row, field)).find((issue) => issue.action === "person");
       // Price matters most for an offer, so it is reported even when the file had no price column.
@@ -289,6 +290,8 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
   const arv = settled(fields.arv_estimate);
   const arvProblem = priceToArvProblem(price as number | null, arv as number | null);
   if (arvProblem) issues.push({ rule: "price-vs-arv", action: "person", field: "list_price", reason: arvProblem });
+  const wrongZip = zipProblem(settled(fields.zip) as string | null, settled(fields.state) as string | null);
+  if (wrongZip) issues.push({ rule: "zip-state-mismatch", action: "person", field: "zip", reason: wrongZip });
   return issues;
 }
 

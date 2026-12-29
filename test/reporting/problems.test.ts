@@ -97,6 +97,12 @@ test("a problem that is only marked stays the same, because nobody has to act on
   ]);
 });
 
+test("a value we can't read isn't called wrong", () => {
+  const question = { rule: "number-unreadable", field: "list_price" };
+  const unreadable = house({ findings: [found("number-unreadable", "person", "list_price")], emptyFields: ["list_price"], openQuestions: [question] });
+  expect(countProblems([unreadable])).toMatchObject([{ label: "Price can't be read", before: 1, after: 1, group: "waiting" }]);
+});
+
 test("says what a person has to do about each problem", () => {
   const open = [{ rule: "outside-limit", field: "list_price" }];
   const findings = [

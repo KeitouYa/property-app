@@ -170,11 +170,16 @@ function cleanZip(original: string, state: string | null, add: AddFinding): stri
     const reason = "The first 5 digits are the ZIP";
     add({ rule: "zip-plus4", action: "fix", field: "zip", oldValue: original, newValue: zip, reason });
   }
-  if (state && !zipIsInState(zip, state)) {
-    const reason = `ZIP ${zip} isn't in ${state}, so one of them is wrong`;
+  const reason = zipProblem(zip, state);
+  if (reason) {
     add({ rule: "zip-state-mismatch", action: "person", field: "zip", oldValue: zip, newValue: zip, reason });
   }
   return zip;
+}
+
+/** Why a ZIP doesn't fit the state, or null if it does or we don't have both. */
+export function zipProblem(zip: string | null, state: string | null): string | null {
+  return !zip || !state || zipIsInState(zip, state) ? null : `ZIP ${zip} isn't in ${state}, so one of them is wrong`;
 }
 
 function zipIsInState(zip: string, state: string): boolean {
