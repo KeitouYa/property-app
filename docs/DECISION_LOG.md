@@ -9,34 +9,33 @@ A manager at a property company imports the files and checks the problems, and a
 ## Five decisions I made
 
 ### 1. When to merge rows (product)
-- **Decision:** Merge automatically only when street address, unit, city and state all match. A missing unit or two conflicting valid ZIPs goes to a person.
+- **Decision:** Merge only when street address, unit, city and state all match. A missing unit or conflicting ZIPs goes to a person.
 - **Options:** match on `id`, similar details, street address alone, or full address.
 - **Why:** 20 ids are reused for different houses, and 90 rows copy another house's details. A wrong merge can hide a real house, so I accept missing some duplicates.
 
 ### 2. What to do with look-alike rows (product)
 - **Decision:** Keep those 90 rows separate, labeled "identical details, different address", for a person to decide.
-- **Options:** merge them into the 30 houses they resemble, or keep and flag them.
-- **Why:** The rows are clearly related, but the data can't show which one is wrong.
+- **Options:** merge them into the 30 houses they resemble, or flag them.
+- **Why:** They are clearly related, but the data can't show which one is wrong.
 
 ### 3. How imports are saved (technical)
-- **Decision:** Each import is one transaction, and a unique file fingerprint in the database stops the same file importing twice.
+- **Decision:** One transaction per import, with a unique file fingerprint so the same file only imports once.
 - **Options:** save rows one by one, check for repeats in code, or let the database enforce it.
-- **Why:** Half an import would damage trust, and a check in code can miss two uploads at once.
+- **Why:** Half an import would damage trust, and code can miss two uploads at once.
 
 ### 4. How changes are recorded (technical)
-- **Decision:** Record every change from the start: who or what made it, old value, new value and why. Imported rows are kept as they arrived.
+- **Decision:** Record who or what made each change, the old and new value, and why. Imported rows are never changed.
 - **Options:** build history in now, or add it later.
 - **Why:** History that wasn't recorded can't be recovered.
 
 ### 5. Where it runs (hosting)
 - **Decision:** Next.js, Neon Postgres and Vercel.
 - **Options:** this stack, or one always-on server with Postgres.
-- **Why:** It supports real transactions and needs less setup. A server suits large files and long jobs better.
+- **Why:** It supports real transactions with less setup. A server suits large files and long jobs better.
 
 ### Smaller decisions
-- Values are fixed only when the right value is certain. The full list is in [RULES.md](RULES.md).
-- Unclear dates are the exception: they follow the file's own pattern and are marked as inferred.
-- If rows of one house disagree on price, beds, baths or sqft, a person decides. I dropped a "most common and also newest" price rule: it only affected 3 houses, and offers depend on price.
+- Fix a value only when the right one is certain ([full rules](RULES.md)). Unclear dates are the exception: they follow the file's pattern and are marked as inferred.
+- If rows of one house disagree, a person decides. I dropped a "most common and newest" price rule because it affected only 3 houses, and offers depend on price.
 - Unknown cities are flagged, not queued, so new files don't fill the review queue.
 - Tests only run on a local Postgres, never on Neon.
 
@@ -44,7 +43,7 @@ A manager at a property company imports the files and checks the problems, and a
 
 - **Analysts are the second user.** The brief only describes a manager. If this is wrong, the export matters less.
 - **All addresses are in the US.** Other countries would need different rules.
-- **The clean file is correct.** Only tests use it, never the app.
+- **The clean file is correct.** Only tests use it.
 
 ## What I cut
 
@@ -53,11 +52,11 @@ A manager at a property company imports the files and checks the problems, and a
 
 ## What broke
 
-The first GitHub Actions run failed at `npm ci`. The lockfile was made on Windows, and Linux rejected it. I fixed it in a Linux container, and every package change now gets a Linux install check.
+The first GitHub Actions run failed because Linux rejected a lockfile made on Windows. I fixed it in a Linux container, and now check every package change there.
 
 ## Hosting and cost
 
-Live on Vercel with Neon, both on the free plan, so $0 per month. What breaks first at 1,000 users: to fill in.
+Vercel and Neon free plans, $0 per month. What breaks first at 1,000 users: to fill in.
 
 ## If I had one more week
 
