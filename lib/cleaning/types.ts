@@ -33,6 +33,7 @@ export type Action = (typeof ACTIONS)[number];
 export type Rule =
   | "address-abbreviation"
   | "address-format"
+  | "address-incomplete"
   | "address-missing"
   | "address-unit"
   | "city-alias"

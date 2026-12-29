@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { houseKey } from "@/lib/cleaning/address";
 import { cleanOne, found } from "./helpers";
 
 test("a good row is left alone", () => {
@@ -112,11 +113,47 @@ describe("address", () => {
     ]);
   });
 
+  test.each(["Oak St", "1st Ave", "One Main St", "12"])("%s has no house number or no street, so a person checks it", (address) => {
+    const row = cleanOne({ address });
+    expect(row.values.address).toBe(address);
+    expect(found(row)).toEqual(["address-incomplete person address"]);
+  });
+
+  test.each(["12A Oak St", "12-14 Oak St", "12 1st Ave"])("%s has a house number", (address) => {
+    expect(cleanOne({ address }).findings).toEqual([]);
+  });
+
   test("no street address rejects the row", () => {
     const row = cleanOne({ address: " " });
     expect(row.outcome).toBe("reject");
     expect(found(row)).toEqual(["address-missing reject address"]);
   });
+});
+
+describe("house key", () => {
+  const key = (change: Record<string, string>) => houseKey(cleanOne(change).values);
+
+  test("capitals don't matter", () => {
+    expect(key({ address: "12 MCKINLEY AVE" })).toBe(key({ address: "12 McKinley Ave" }));
+    expect(key({ city: "MCKINNEY" })).toBe(key({ city: "McKinney" }));
+  });
+
+  test("street, unit, city and state all count", () => {
+    const keys = [
+      key({}),
+      key({ address: "14 Oak St" }),
+      key({ address: "12 Oak St Unit A" }),
+      key({ address: "12 Oak St Unit B" }),
+      key({ city: "Houston" }),
+      key({ state: "GA", zip: "30361" }),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test.each<Record<string, string>>([{ address: "Oak St" }, { address: "" }, { city: "" }, { state: "" }])(
+    "is null for %j, so the row can never be merged automatically",
+    (change) => expect(key(change)).toBeNull(),
+  );
 });
 
 describe("ZIP", () => {
@@ -170,6 +207,8 @@ describe("numbers", () => {
     ["list_price", "call agent"],
     ["list_price", "144,00"],
     ["list_price", "-5"],
+    ["list_price", "$1.2M"],
+    ["list_price", "250k"],
     ["sqft", "about 1500"],
   ] as const)("%s %j is not guessed, it goes to a person", (field, text) => {
     const row = cleanOne({ [field]: text });
@@ -207,6 +246,27 @@ describe("limits", () => {
     expect(cleanOne({ sqft }).findings).toEqual([]);
   });
 
+  test.each([
+    ["beds", "50"],
+    ["baths", "21"],
+    ["year_built", "3020"],
+    ["year_built", "1699"],
+    ["year_built", "2028"],
+  ] as const)("%s %s is outside the limit: emptied and flagged", (field, text) => {
+    const row = cleanOne({ [field]: text });
+    expect(row.values[field]).toBeNull();
+    expect(found(row)).toEqual([`outside-limit flag ${field}`]);
+  });
+
+  test.each([
+    ["beds", "0"],
+    ["beds", "20"],
+    ["year_built", "1700"],
+    ["year_built", "2027"],
+  ] as const)("%s %s is allowed", (field, text) => {
+    expect(cleanOne({ [field]: text }).findings).toEqual([]);
+  });
+
   test.each(["15600", "1560000"])("price %s doesn't fit the ARV: price kept, person checks both", (list_price) => {
     const row = cleanOne({ list_price, arv_estimate: "254000" });
     expect(row.values).toMatchObject({ list_price: Number(list_price), arv_estimate: 254000 });
@@ -240,6 +300,15 @@ describe("source, type and status", () => {
     const row = cleanOne({ [field]: text });
     expect(row.values[field]).toBe(text);
     expect(found(row)).toEqual([`value-unknown flag ${field}`]);
+  });
+
+  test.each([
+    ["County Records", "county_records"],
+    ["Legacy System", "LEGACY"],
+  ])("source %s is the same as %s", (source, expected) => {
+    const row = cleanOne({ source });
+    expect(row.values.source).toBe(expected);
+    expect(found(row)).toEqual(["text-format fix source"]);
   });
 
   test("known values get their standard spelling", () => {

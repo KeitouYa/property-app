@@ -24,6 +24,7 @@ The original value is always kept. Every change and flag records the field, old 
 | Address capitals, extra spaces or periods | Fix | Tidied |
 | `Street`, `Road`, `North` and similar | Fix | Standard abbreviation |
 | Unit inside the address, such as `Apt A` or `#A` | Fix | Moved to its own field |
+| No house number, such as `Oak St`, or no street | Person, never merged automatically | Kept |
 | No street address | Reject | Empty |
 | ZIP with 4 extra digits | Fix | First 5 digits |
 | ZIP blank or not 5 digits | Flag: needs info | Empty |
@@ -37,19 +38,24 @@ The original value is always kept. Every change and flag records the field, old 
 | Date with an unclear day and month, no consistent pattern | Flag | Empty |
 | Date can't be read | Flag | Empty |
 | Days listed is longer than the time since the listing date | Flag | Both kept |
+| Other name for a known source, such as `Legacy System` | Fix | Standard name |
 | Unknown source, property type or status | Flag | Kept |
 
 **Missing values** are filled from another row of the same house first (step 3). If a value is still missing, the house shows "needs info" and which field.
+
+**A file with no listing date column** is reported once for the file, not on every row.
 
 **Consistent pattern** means at least 5 dates in the file can only be read one way, and all of them agree. Dashes and slashes are checked separately. In the messy file, dashes are DD-MM (25 of 25) and slashes are MM/DD (19 of 19).
 
 ## Limits
 
-| Check | Goes to a person if | Clean value |
-| --- | --- | --- |
-| Price | under $10,000 or over $5,000,000 | Empty until decided |
-| Sqft | under 300 or over 10,000 | Empty until decided |
-| Price compared with ARV | under 20% or over 150% of ARV | Price kept. ARV is only an estimate, so the person checks both |
+| Check | Outside the limit if | Action | Clean value |
+| --- | --- | --- | --- |
+| Price | under $10,000 or over $5,000,000 | Person | Empty until decided |
+| Sqft | under 300 or over 10,000 | Person | Empty until decided |
+| Beds, baths | over 20 | Flag | Empty |
+| Year built | before 1700, or later than next year | Flag | Empty |
+| Price compared with ARV | under 20% or over 150% of ARV | Person | Price kept. ARV is only an estimate, so the person checks both |
 
 The limits are a judgment, not an industry standard.
 
@@ -57,7 +63,7 @@ The limits are a judgment, not an industry standard.
 
 | Problem | Action |
 | --- | --- |
-| Street address, unit, city and state all match | Merge |
+| Street address, unit, city and state all match, ignoring capitals | Merge |
 | Same address but one row has no unit, or two valid ZIPs conflict | Person |
 | Identical details, different address | Person, kept separate |
 | Same `id` on different houses | `id` is never used to match |
@@ -66,4 +72,4 @@ The limits are a judgment, not an industry standard.
 
 ## Not checked
 
-Beds, baths, year built and lot size have no limits yet, so a house with 50 beds would pass.
+Lot size, ARV, repair, rent and days listed have no limits.

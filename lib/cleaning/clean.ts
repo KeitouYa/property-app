@@ -1,7 +1,7 @@
-import { abbreviateStreet, splitUnit, tidyStreet } from "./address";
+import { abbreviateStreet, isCompleteStreet, splitUnit, tidyStreet } from "./address";
 import { type DatePatterns, daysBetween, learnDatePatterns, readDate } from "./dates";
 import { readNumber } from "./numbers";
-import { CITIES, KNOWN_VALUES, LIMITS, STATES } from "./rules";
+import { CITIES, KNOWN_VALUES, LIMITS, OPTIONAL_COLUMNS, STATES } from "./rules";
 import { fixCapitals, isBlank, tidySpaces } from "./text";
 import { ACTIONS, type CleanRow, type CleanValues, type Finding, type RawRow } from "./types";
 
@@ -21,7 +21,15 @@ const NUMBER_FIELDS = [
 const LABELS: Partial<Record<keyof CleanValues, string>> = { zip: "ZIP", list_price: "price", arv_estimate: "ARV" };
 const label = (field: keyof CleanValues) => LABELS[field] ?? field.replaceAll("_", " ");
 
+const TEXT_FIELDS = ["address", "city", "state", "zip", "property_type", "status", "source", "listed_date"] as const;
+
 type AddFinding = (finding: Finding) => void;
+
+/** Expected columns that aren't in the file. Reported once for the file. */
+export function missingColumns(rows: RawRow[]): string[] {
+  if (rows.length === 0) return [];
+  return [...TEXT_FIELDS, ...NUMBER_FIELDS].filter((column) => !(column in rows[0]));
+}
 
 /** Cleans every row of one file. importDate is YYYY-MM-DD. */
 export function cleanFile(rows: RawRow[], importDate: string): CleanRow[] {
@@ -33,13 +41,14 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
   const findings: Finding[] = [];
   const add: AddFinding = (finding) => findings.push(finding);
   const text = (field: string) => raw[field] ?? "";
+  const columnIsAbsent = (field: string) => OPTIONAL_COLUMNS.includes(field) && !(field in raw);
 
   const { address, unit } = cleanAddress(text("address"), add);
   const state = cleanState(text("state"), add);
   const city = cleanCity(text("city"), state, add);
   const zip = cleanZip(text("zip"), state, add);
   const numbers = Object.fromEntries(
-    NUMBER_FIELDS.map((field) => [field, cleanNumber(field, text(field), add)]),
+    NUMBER_FIELDS.map((field) => [field, cleanNumber(field, text(field), importDate, add)]),
   ) as Record<(typeof NUMBER_FIELDS)[number], number | null>;
 
   const values: CleanValues = {
@@ -52,7 +61,7 @@ function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): Clea
     property_type: cleanKnownValue("property_type", text("property_type"), add),
     status: cleanKnownValue("status", text("status"), add),
     source: cleanKnownValue("source", text("source"), add),
-    listed_date: cleanDate(text("listed_date"), patterns, add),
+    listed_date: columnIsAbsent("listed_date") ? null : cleanDate(text("listed_date"), patterns, add),
   };
   checkPriceAgainstArv(values, add);
   checkDaysListed(values, importDate, add);
@@ -92,6 +101,11 @@ function cleanAddress(original: string, add: AddFinding): { address: string | nu
   if (short !== tidy) {
     const reason = "Standard street abbreviation";
     add({ rule: "address-abbreviation", action: "fix", field: "address", oldValue: tidy, newValue: short, reason });
+  }
+
+  if (!isCompleteStreet(short)) {
+    const reason = "No house number or no street, so we can't be sure which house this is";
+    add({ rule: "address-incomplete", action: "person", field: "address", oldValue: short, newValue: short, reason });
   }
   return { address: short, unit };
 }
@@ -176,14 +190,32 @@ function zipIsInState(zip: string, state: string): boolean {
   });
 }
 
-function cleanNumber(field: (typeof NUMBER_FIELDS)[number], original: string, add: AddFinding): number | null {
+function limitsFor(field: (typeof NUMBER_FIELDS)[number], importDate: string): { min: number; max: number } | null {
+  switch (field) {
+    case "list_price":
+    case "sqft":
+    case "beds":
+    case "baths":
+      return LIMITS[field];
+    case "year_built":
+      return { min: LIMITS.year_built.min, max: Number(importDate.slice(0, 4)) + LIMITS.year_built.yearsAhead };
+    default:
+      return null;
+  }
+}
+
+function cleanNumber(
+  field: (typeof NUMBER_FIELDS)[number],
+  original: string,
+  importDate: string,
+  add: AddFinding,
+): number | null {
   if (isBlank(original)) return addMissing(field, original, add);
 
-  const important = field === "list_price" || field === "sqft";
+  const action = field === "list_price" || field === "sqft" ? "person" : "flag";
   const number = readNumber(original, field);
   if (!number) {
     const reason = `"${original}" can't be read as a number`;
-    const action = important ? "person" : "flag";
     add({ rule: "number-unreadable", action, field, oldValue: original, newValue: null, reason });
     return null;
   }
@@ -192,14 +224,13 @@ function cleanNumber(field: (typeof NUMBER_FIELDS)[number], original: string, ad
     const reason = "Same number without the formatting";
     add({ rule: "number-format", action: "fix", field, oldValue: original, newValue: number.value, reason });
   }
-  if (important) {
-    const { min, max } = LIMITS[field];
+
+  const limits = limitsFor(field, importDate);
+  if (limits && (number.value < limits.min || number.value > limits.max)) {
     const oldValue = number.reformatted ? String(number.value) : original;
-    if (number.value < min || number.value > max) {
-      const reason = `${number.value} is outside the ${label(field)} limits of ${min} to ${max}`;
-      add({ rule: "outside-limit", action: "person", field, oldValue, newValue: null, reason });
-      return null;
-    }
+    const reason = `${number.value} is outside the ${label(field)} limits of ${limits.min} to ${limits.max}`;
+    add({ rule: "outside-limit", action, field, oldValue, newValue: null, reason });
+    return null;
   }
   return number.value;
 }
@@ -208,10 +239,13 @@ function cleanKnownValue(field: keyof typeof KNOWN_VALUES, original: string, add
   if (isBlank(original)) return addMissing(field, original, add);
 
   const text = tidySpaces(original);
-  const known = KNOWN_VALUES[field].find((value) => value.toLowerCase() === text.toLowerCase());
+  const plain = (value: string) => value.toLowerCase().replaceAll("_", " ");
+  const known = Object.entries(KNOWN_VALUES[field]).find(
+    ([name, others]) => plain(name) === plain(text) || others.includes(plain(text)),
+  )?.[0];
   const value = known ?? text;
   if (value !== original) {
-    const reason = "Capitals or spaces only";
+    const reason = known ? `Standard name for this ${label(field)}` : "Spaces only";
     add({ rule: "text-format", action: "fix", field, oldValue: original, newValue: value, reason });
   }
   if (!known) {

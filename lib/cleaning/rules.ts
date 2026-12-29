@@ -4,8 +4,12 @@
  */
 
 export const LIMITS = {
+  beds: { min: 0, max: 20 },
+  baths: { min: 0, max: 20 },
   list_price: { min: 10_000, max: 5_000_000 },
   sqft: { min: 300, max: 10_000 },
+  /** The latest year is the import year plus yearsAhead, for houses still being built. */
+  year_built: { min: 1700, yearsAhead: 1 },
   /** List price divided by ARV. */
   priceToArv: { min: 0.2, max: 1.5 },
 };
@@ -25,11 +29,22 @@ export const CITIES: Record<string, Record<string, string[]>> = {
   TX: { Dallas: [], "Fort Worth": ["ft worth"], Houston: [] },
 };
 
-export const KNOWN_VALUES = {
-  property_type: ["Single Family", "Duplex", "Townhouse"],
-  status: ["New", "Active", "Pending"],
-  source: ["county_records", "Partner Feed", "agent spreadsheet", "LEGACY", "manual entry"],
+/** Known values, each with the other names we accept (lowercase, spaces instead of underscores). */
+export const KNOWN_VALUES: Record<"property_type" | "status" | "source", Record<string, string[]>> = {
+  property_type: { "Single Family": [], Duplex: [], Townhouse: [] },
+  status: { New: [], Active: [], Pending: [] },
+  source: {
+    county_records: [],
+    "Partner Feed": [],
+    "agent spreadsheet": [],
+    "Agent Listing": [],
+    LEGACY: ["legacy system"],
+    "manual entry": [],
+  },
 };
+
+/** If a file doesn't have one of these columns, that is reported once, not on every row. */
+export const OPTIONAL_COLUMNS = ["listed_date"];
 
 /** Written after a number, such as "2,630 sqft". Compared in lowercase. */
 export const SQFT_UNITS = ["sqft", "sq ft", "sf"];

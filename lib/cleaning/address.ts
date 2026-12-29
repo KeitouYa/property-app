@@ -1,5 +1,9 @@
 import { DIRECTIONS, STREET_WORDS, UNIT_WORDS } from "./rules";
 import { fixCapitals, tidySpaces } from "./text";
+import type { CleanValues } from "./types";
+
+// "12 ", "12A ", "12-14 ", then a street. "1st Ave" has no house number.
+const COMPLETE_STREET = /^\d+(-?[a-z]|-\d+)?\s+\S/i;
 
 // "Unit A", "Apt. # 4" or "#A" at the end, after at least two other words.
 const UNIT_PATTERN = new RegExp(
@@ -12,6 +16,20 @@ export function splitUnit(address: string): { street: string; unit: string | nul
   const match = UNIT_PATTERN.exec(address.trim());
   if (!match) return { street: address, unit: null };
   return { street: match[1].replace(/[\s,]+$/, ""), unit: match[2].toUpperCase() };
+}
+
+/** True if the street part has a house number and a street. */
+export function isCompleteStreet(street: string): boolean {
+  return COMPLETE_STREET.test(street);
+}
+
+/**
+ * Two rows with the same key are the same house. Capitals don't matter.
+ * null means there isn't enough to be sure, so the row must never be merged automatically.
+ */
+export function houseKey({ address, unit, city, state }: CleanValues): string | null {
+  if (!address || !isCompleteStreet(address) || !city || !state) return null;
+  return [address, unit ?? "", city, state].join("|").toLowerCase();
 }
 
 /** Fixes spaces, periods, commas and capitals. */
