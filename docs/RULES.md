@@ -66,12 +66,23 @@ Rows become one house when street address, unit, city and state all match, ignor
 | Disagree | Nothing until a **person** decides. The most common and the newest value are shown as a hint |
 | Have no usable value | "Needs info" and the field, or a **person** if a price or sqft was clearly wrong |
 
-- **Price updates:** if the same source sent a newer price later, only its newest usable one counts. Without dates to compare, a person decides.
+- **Price updates:** if one source sent several prices, only the usable one with the newest listing date counts. The order files were uploaded never matters, so an old file uploaded late can't win. If the dates are the same or missing, a person decides.
 - **Status, days listed and listing date** change over time, so the house has no single value. They are shown with each listing, its source and price.
 - **Rows are never overwritten.** The house points to the row value we picked. Every other value stays, with its source and why it wasn't used, so a merge can be undone.
 - **The ARV check** runs again on the values the house ends up with.
 
-These are not merged, and a **person** decides:
+## When a new file has a house we already have
+
+The same merge rules run on the old and new rows together.
+
+- **If they disagree,** the house keeps the value it had, marked as questioned, until a person decides.
+- **If the new row has a different ZIP,** the house we have stays as it is. The new row becomes a separate house, and a person decides. Later rows join whichever house has the same address and the same ZIP.
+- **Undoing an import** takes its rows out of the houses and works the values out again from the rows that are left. The rows and the history stay, and the file can be imported again.
+- **A file saved again in Excel** counts as a new import. Its values match what we have, so no houses or questions are added.
+
+## Not merged
+
+A **person** decides:
 
 | Case | Why |
 | --- | --- |

@@ -1,3 +1,4 @@
+import { ImportError } from "../import-error";
 import { REQUIRED_COLUMNS } from "./rules";
 
 export const TEXT_COLUMNS = ["address", "city", "state", "zip", "property_type"] as const;
@@ -42,5 +43,5 @@ export function requireColumns(columns: string[]): void {
   const { missingRequired, unrecognized } = checkColumns(columns);
   if (missingRequired.length === 0) return;
   const hint = unrecognized.length > 0 ? `. Not recognized: ${unrecognized.join(", ")}` : "";
-  throw new Error(`Import stopped. Required columns are missing: ${missingRequired.join(", ")}${hint}`);
+  throw new ImportError(`Import stopped. Required columns are missing: ${missingRequired.join(", ")}${hint}`);
 }

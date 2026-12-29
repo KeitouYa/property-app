@@ -1,5 +1,5 @@
 import { attachDatabasePool } from "@vercel/functions";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 let pool: Pool | undefined;
 
@@ -18,4 +18,25 @@ export function getPool(): Pool {
     attachDatabasePool(pool);
   }
   return pool;
+}
+
+/** Runs everything in one transaction on one connection. If anything fails, nothing is saved. */
+export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  // The query that was running fails too, so this only needs to stop the process from crashing.
+  const onLost = (error: Error) => console.error("Lost the database connection in a transaction", error);
+  client.on("error", onLost);
+  let broken = false;
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => (broken = true));
+    throw error;
+  } finally {
+    client.off("error", onLost);
+    client.release(broken);
+  }
 }

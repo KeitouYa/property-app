@@ -4,7 +4,7 @@ Goal: a manager imports a messy file, sees what was fixed and what needs a decis
 
 Stack: Next.js (UI and API), Neon Postgres, Vercel. Cleaning rules are plain TypeScript with no Next.js or database code.
 
-Each step ends deployed, with its tests passing. Open decisions (O4 to O10) are listed at the end and are settled before the step that needs them.
+Each step ends deployed, with its tests passing. Open decisions are listed at the end and are settled before the step that needs them.
 
 ## Steps
 
@@ -26,8 +26,7 @@ Merge only when street address, unit, city and state all match. Send missing uni
 - **Could go wrong:** merging two real houses, which is worse than missing a duplicate.
 
 ### 4. Schema and import
-Tables for imports, raw rows, houses, the change log and review items. Upload a file through the app and save it in one transaction. Show missing and unrecognized columns, and stop if address, city or state is missing.
-- **Needs:** O4, O5, O6, O10
+Tables for imports, raw rows, houses, the change log and review items. Upload a file through the app and save it in one transaction. Show missing and unrecognized columns, and stop if address, city or state is missing. An import can be undone. Plain SQL, no library.
 - **Check:** against Postgres in Docker, never Neon: a failure partway through leaves no imported data, two uploads of the same file at once create one import, and a failed file can be retried. Then import the messy file on the live site.
 - **Could go wrong:** a query runs on a different connection, outside the transaction; tests point at the live database; files over Vercel's 4.5 MB limit.
 
@@ -39,7 +38,8 @@ One screen: what arrived, what was fixed, what needs a decision, counts by probl
 
 ### 6. Review queue and history
 Approve, reject or edit an item. Each house shows where its values came from and every change.
-- **Needs:** O8
+- **Who decided:** a typed name, saved with each answer. There is no login, so it's a record, not proof.
+- **Also needed:** later imports and undo must respect a person's answer. No answers exist before this step, so step 4 doesn't handle them.
 - **Check:** make each kind of decision, refresh, and confirm it was saved and logged. Do the same at phone width. Test that a decision and its log entry save together.
 - **Could go wrong:** a later import silently overwrites a person's decision; two people decide the same item.
 
@@ -61,10 +61,5 @@ Tests run on Postgres in Docker on the laptop, and on a Postgres service inside 
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| O4 | How a bad import is kept away from good data: hold it for approval, allow undo, or both. | Step 4 |
-| O5 | What happens when a new file has a house we already have with different values. | Step 4 |
-| O6 | Whether a file re-saved in Excel can count as a new import. Proposed: accept this for now. | Step 4 |
 | O7 | The quality number a manager tracks each week. | Step 5 |
-| O8 | How we record who made a decision, since reviewers must get in without a login wall. | Step 6 |
 | O9 | Whether the export includes houses with unresolved items (marked), or leaves them out. | Step 7 |
-| O10 | How the code talks to Postgres after the skeleton: plain SQL or a library such as Drizzle. | Step 4 |

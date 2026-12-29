@@ -36,7 +36,8 @@ export interface RowValue {
 }
 
 export interface FieldChoice {
-  status: "agreed" | "filled" | "updated" | "disagree" | "empty";
+  /** "questioned": the rows disagree, and the house keeps the value it had until a person decides. */
+  status: "agreed" | "filled" | "updated" | "questioned" | "disagree" | "empty";
   /** One of `values`. The house points to it and never holds its own copy. */
   picked: RowValue | null;
   values: RowValue[];
@@ -59,16 +60,21 @@ export interface House {
   issues: Issue[];
 }
 
+/** For a house we already have: the row each value comes from now. */
+export type RowsInUse = Partial<Record<HouseField, CleanRow>>;
+
 /**
  * Builds one house from its rows. The rows are never changed, so undoing a merge
  * is building the house again without that row.
  */
-export function buildHouse(rows: CleanRow[]): House {
-  const fields = Object.fromEntries(HOUSE_FIELDS.map((field) => [field, chooseValue(rows, field)])) as House["fields"];
+export function buildHouse(rows: CleanRow[], inUse: RowsInUse = {}): House {
+  const fields = Object.fromEntries(
+    HOUSE_FIELDS.map((field) => [field, chooseValue(rows, field, inUse[field])]),
+  ) as House["fields"];
   return { rows, unit: rows[0].values.unit, fields, issues: findIssues(rows, fields) };
 }
 
-function chooseValue(rows: CleanRow[], field: HouseField): FieldChoice {
+function chooseValue(rows: CleanRow[], field: HouseField, inUse?: CleanRow): FieldChoice {
   const values = rows.map((row) => readRow(row, field));
   const usable = values.filter((v) => v.value !== null);
 
@@ -84,8 +90,15 @@ function chooseValue(rows: CleanRow[], field: HouseField): FieldChoice {
       v.state = "disagrees";
       v.reason = "Another row has a different value";
     }
-    const reason = "The rows disagree, so a person decides";
-    return { status: "disagree", picked: null, values, reason, hint: makeHint(current) };
+    const hint = makeHint(current);
+    const kept = usable.find((v) => v.row === inUse);
+    if (kept) {
+      kept.state = "picked";
+      kept.reason = "Still used until a person decides";
+      const reason = "The rows disagree, so the house keeps the value it had until a person decides";
+      return { status: "questioned", picked: kept, values, reason, hint };
+    }
+    return { status: "disagree", picked: null, values, reason: "The rows disagree, so a person decides", hint };
   }
 
   // Prefer a row we didn't have to fix: "McKinley" as written over our "Mckinley".
@@ -101,7 +114,7 @@ function chooseValue(rows: CleanRow[], field: HouseField): FieldChoice {
     return { status: "filled", picked, values, reason };
   }
   if (usable.some((v) => v.state === "older")) {
-    return { status: "updated", picked, values, reason: "The same source sent a newer price" };
+    return { status: "updated", picked, values, reason: "The newest price from the same source, by listing date" };
   }
   const reason = values.length === 1 ? "Only one row" : `All ${values.length} rows agree`;
   return { status: "agreed", picked, values, reason };
@@ -128,7 +141,7 @@ function markOlderPrices(prices: RowValue[]): void {
       .sort((a, b) => (a.row.values.listed_date! < b.row.values.listed_date! ? 1 : -1))[0];
     if (!newer) continue;
     price.state = "older";
-    price.reason = `${source} sent a newer price on ${newer.row.values.listed_date}`;
+    price.reason = `${source} has a newer price, listed ${newer.row.values.listed_date}`;
   }
 }
 
@@ -151,7 +164,7 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
 
   for (const field of HOUSE_FIELDS) {
     const { status, picked, values, reason } = fields[field];
-    if (status === "disagree") {
+    if (status === "disagree" || status === "questioned") {
       issues.push({ rule: "rows-disagree", action: "person", field, reason });
     } else if (picked) {
       // The ARV check is done again below, on the values the house ended up with.
@@ -168,8 +181,10 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
   const unitProblem = rows.flatMap((row) => openFindings(row, "unit"))[0];
   if (unitProblem) issues.push(unitProblem);
 
-  const price = fields.list_price.picked?.value ?? null;
-  const arv = fields.arv_estimate.picked?.value ?? null;
+  // Only values that are settled. A questioned one is already on its way to a person.
+  const settled = ({ status, picked }: FieldChoice) => (status === "questioned" ? null : (picked?.value ?? null));
+  const price = settled(fields.list_price);
+  const arv = settled(fields.arv_estimate);
   const arvProblem = priceToArvProblem(price as number | null, arv as number | null);
   if (arvProblem) issues.push({ rule: "price-vs-arv", action: "person", field: "list_price", reason: arvProblem });
   return issues;

@@ -1,0 +1,121 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: #1c2024;
+  background: #f7f8f9;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+section {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #d9dde1;
+  border-radius: 8px;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+/* 16px keeps iPhones from zooming in when the field is tapped. */
+input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid #8b949e;
+  border-radius: 6px;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  justify-self: start;
+  color: #fff;
+  background: #1f5fbf;
+  border: 1px solid #1f5fbf;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.quiet {
+  color: #1f5fbf;
+  background: #fff;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+[role="status"]:empty {
+  display: none;
+}
+
+[role="status"] {
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.ok {
+  background: #e6f4ea;
+}
+
+.error {
+  background: #fdeaea;
+}
+
+.imports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imports li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
+
+.imports li + li {
+  border-top: 1px solid #d9dde1;
+}
+
+.who {
+  color: #57606a;
+  font-size: 0.9rem;
+}

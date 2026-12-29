@@ -1,11 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, expect, test } from "vitest";
 import { GET } from "@/app/api/health/route";
 import { getPool } from "@/lib/db";
-
-beforeAll(async () => {
-  await getPool().query(await readFile("db/schema.sql", "utf8"));
-});
 
 afterAll(async () => {
   await getPool().end();
