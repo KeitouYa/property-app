@@ -2,6 +2,7 @@ import { tidySpaces } from "../cleaning/text";
 import { inTransaction } from "../db";
 import { buildFrom, byHouse, type Id, loadHouses, type SavedRow } from "../importing/houses";
 import { type House, HOUSE_FIELDS, type HouseField, type Value } from "../merging/house";
+import { areDifferentUnits } from "../merging/merge";
 import { describeChoice, ruleOf, type SavedQuestion, undecidedFields } from "../review/question";
 import { fieldName, formatPlace, formatValue } from "../review/text";
 import type { Cell } from "./csv";
@@ -45,7 +46,7 @@ export async function readExport(site: string): Promise<Cell[][]> {
 
   const others = (id: Id, asked: OpenQuestion[]) =>
     [...new Set(asked.flatMap((question) => question.houses))]
-      .filter((other) => other !== id && houses.has(other))
+      .filter((other) => other !== id && houses.has(other) && !areDifferentUnits(houses.get(id)!, houses.get(other)!))
       .map((other) => `house ${other} (${placeOf(houses.get(other)!)})`)
       .join("; ");
 

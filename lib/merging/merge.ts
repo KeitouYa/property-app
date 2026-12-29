@@ -107,6 +107,12 @@ export function keyOf({ fields }: House, withUnit = true): string | null {
 
 const streetKey = (house: House) => keyOf(house, false);
 
+/** Unit 2 and Unit 3 at one address, which can't be the same house. */
+export function areDifferentUnits(a: House, b: House): boolean {
+  const [one, two] = [a, b].map((house) => house.fields.unit.value !== null && keyOf(house));
+  return Boolean(one && two) && one !== two && streetKey(a) === streetKey(b);
+}
+
 export function findReviews(houses: House[]): MatchReview[] {
   return [...findZipConflicts(houses), ...findMissingUnits(houses), ...findLookAlikes(houses)];
 }

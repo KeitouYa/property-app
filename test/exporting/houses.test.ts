@@ -152,6 +152,15 @@ describe("a value that is waiting for a person", () => {
     expect(lines[0].still_open).toContain(`house ${lines[1].house_id} (12 Oak St Unit A, Dallas TX)`);
   });
 
+  test("a missing unit: two different units never point to each other", async () => {
+    await uploaded(csv({}, { address: "12 Oak St Unit 2" }, { address: "12 Oak St #3" }));
+    const lines = await download();
+    expect(lines.map((line) => line.unit)).toEqual(["", "2", "3"]);
+    const [none, two, three] = lines.map((line) => line.house_id);
+    const pointsTo = lines.map((line) => [...line.still_open.matchAll(/house (\d+)/g)].map((match) => match[1]));
+    expect(pointsTo).toEqual([[two, three], [none], [none]]);
+  });
+
   test("a value someone left empty is missing, not waiting", async () => {
     await uploaded(csv({ list_price: "12" }));
     await answer(await theQuestion(), EMPTY);
@@ -167,6 +176,14 @@ test("look-alikes are marked but still ready, until someone says they aren't the
   const [keep, other] = (await open(id)).houses;
   await answer(id, { how: "houses", same: [], notSame: [other.id], keep: keep.id });
   expect((await download()).map((line) => line.look_alikes)).toEqual(["", ""]);
+});
+
+test("look-alikes: another unit at the same address isn't one, a unit at another address is", async () => {
+  await uploaded(csv({ address: "12 Oak St Unit 2" }, { address: "12 Oak St Unit 3" }, { address: "99 Elm St Unit 3" }));
+  const alike = new Map((await download()).map((line) => [`${line.address} ${line.unit}`, line.look_alikes.replace(/house \d+ /g, "")]));
+  expect(alike.get("12 Oak St 2")).toBe("(99 Elm St Unit 3, Dallas TX)");
+  expect(alike.get("12 Oak St 3")).toBe("(99 Elm St Unit 3, Dallas TX)");
+  expect(alike.get("99 Elm St 3")).toBe("(12 Oak St Unit 2, Dallas TX); (12 Oak St Unit 3, Dallas TX)");
 });
 
 test("each listing keeps its own status and date, newest first, and the house has a link", async () => {

@@ -101,7 +101,7 @@ A **person** decides:
 - **A new file can't change an answer.** If it has a value the person hasn't seen for that house, they are asked again. This includes a newer price from the same source.
 - **Left empty:** the house needs info. If a later file has a value, a person is asked before it's used.
 - **Same house:** the houses become one, with the address the person keeps. Later rows with either address join it. If the prices differ, that's a new question.
-- **Different units** at one address can't be the same house, so that isn't saved.
+- **Different units** at one address can't be the same house, so that isn't saved, and the download never points from one to the other.
 - **Not the same house:** they stay separate and aren't asked about again, unless another house with the same details arrives.
 - **Changing an answer** is allowed. Both answers stay in the history.
 - **Two people:** the first answer counts. The second person sees who answered and what, and theirs isn't saved.
