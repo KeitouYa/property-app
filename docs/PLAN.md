@@ -25,7 +25,7 @@ Merge only when street address, unit, city and state all match. Send missing uni
 - **Check:** tests for the same address in two cities, Unit A and Unit B, a missing unit, and a ZIP conflict. The messy file gives 30 merged groups and 29 look-alike sets. Merged values are compared with the clean file, in tests only.
 - **Could go wrong:** merging two real houses, which is worse than missing a duplicate.
 
-### 4. Schema and import
+### 4. Schema and import (done 2026-12-29)
 Tables for imports, raw rows, houses, the change log and review items. Upload a file through the app and save it in one transaction. Show missing and unrecognized columns, and stop if address, city or state is missing. An import can be undone. Plain SQL, no library.
 - **Check:** against Postgres in Docker, never Neon: a failure partway through leaves no imported data, two uploads of the same file at once create one import, and a failed file can be retried. Then import the messy file on the live site.
 - **Could go wrong:** a query runs on a different connection, outside the transaction; tests point at the live database; files over Vercel's 4.5 MB limit.
