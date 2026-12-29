@@ -2,9 +2,10 @@
 
 Helps a property company with five listing sources turn messy files into one list of houses people can trust.
 
-**Live URL:** https://property-app-lac.vercel.app (no login)
-**Track:** 3, Messy Property Data
-**Video walkthrough:** to add
+**Live URL:** https://property-app-lac.vercel.app (no login)  
+**Track:** 3, Messy Property Data  
+**Video walkthrough:** https://github.com/KeitouYa/property-app/issues/1  
+**My 24 hours:** Dec 28, 2026, 3:11 PM to Dec 29, 2026, 3:11 PM PST. About 7.5 hours of my own work, 12.5 with AI time.
 
 ## The problem
 
@@ -16,7 +17,7 @@ The same house arrives with different prices and typos, so nobody trusts anyone 
 2. **Fix** what is left. A person decides one house at a time, and sees what each source says.
 3. **Download** every house for Excel. Each one says if it's ready, and values nobody has decided yet are empty.
 
-**Try it:** the live site already has both example files. On **Home**, click **See the houses**, decide one, then open the house to see its history. You can also import your own CSV and undo it.
+**Try it:** the live site already has example data. On **Home**, click **See the houses**, decide one, then open the house to see its history.
 
 ## Key decisions
 
@@ -31,9 +32,8 @@ The same house arrives with different prices and typos, so nobody trusts anyone 
 
 ## Running locally
 
-You need Node 22 and Docker.
-
 ```
+# Needs Node 22 and Docker
 git clone https://github.com/KeitouYa/property-app.git
 cd property-app
 npm ci
@@ -50,7 +50,7 @@ Open http://localhost:3000 and import `data/messy-properties.csv`. The only vari
 
 ## AI usage
 
-Claude Code wrote the code. See the [AI log](docs/AI_LOG.md). Exported history: to add.
+Claude Code wrote the code. See the [AI log](docs/AI_LOG.md), which links the full history.
 
 ## Known limitations
 
