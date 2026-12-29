@@ -1,6 +1,6 @@
 # Decision Log
 
-Work in progress. Last updated 2026-12-29, before any app code. Open questions are in [PLAN.md](PLAN.md).
+Work in progress. Last updated 2026-12-29, during step 1 (skeleton). Open questions are in [PLAN.md](PLAN.md).
 
 ## The user and the problem, in my own words
 
@@ -47,7 +47,10 @@ A manager at a property company imports the files and checks the problems, and a
 
 ## What broke
 
-Nothing has been built yet. Two mistakes were caught while analyzing the data:
+**While building**
+- The first GitHub Actions run failed at `npm ci`. The lockfile was created on Windows, and Linux rejected how it listed one package (`picomatch`). A clean install on Windows had passed, so it gave false confidence. We reproduced the error in a Linux container, updated the lockfile there, and checked it on both systems. Every package change now gets a Linux install check before it is pushed.
+
+**While analyzing the data**
 - The first count of reused ids was 24. The correct number is 20, because "Avenue" and "Ave" had been treated as different addresses.
 - The first matching rule ignored city, so it would have merged the same street address in two cities. This file has no such case, but a new one could.
 
