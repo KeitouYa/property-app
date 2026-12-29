@@ -9,8 +9,8 @@ Each step ends deployed, with its tests passing. Open decisions (O2 to O10) are 
 ## Steps
 
 ### 1. Skeleton
-Next.js app on Vercel, reading one value from Neon: one table, one row, `GET /api/health`, and a home page that shows the value. Copy in the two CSV files. GitHub Actions runs lint and tests on every push.
-- **Check:** run it locally first. Lint and tests pass on GitHub. Open the public URL and see the value. Redeploy and see the same value. Compare hashes to show the original CSVs are unchanged.
+Next.js app on Vercel, reading one value from Neon: one table, one row, `GET /api/health`, and a home page that shows the value. Copy in the two CSV files. GitHub Actions runs lint, tests and the build on every push. The build also catches type errors.
+- **Check:** run it locally first. Lint, tests and the build pass on GitHub. Open the public URL and see the value. Redeploy and see the same value. Compare hashes to show the original CSVs are unchanged.
 - **Could go wrong:** wrong or missing environment variables; the page is cached at build time, so it looks like it reads the database when it doesn't. To rule that out, change the value in Neon and refresh.
 
 ### 2. Clean and flag single rows
