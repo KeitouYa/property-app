@@ -4,7 +4,7 @@ Goal: a manager imports a messy file, sees what was fixed and what needs a decis
 
 Stack: Next.js (UI and API), Neon Postgres, Vercel. Cleaning rules are plain TypeScript with no Next.js or database code.
 
-Each step ends deployed, with its tests passing. Open decisions (O2 to O10) are listed at the end and are settled before the step that needs them.
+Each step ends deployed, with its tests passing. Open decisions (O3 to O10) are listed at the end and are settled before the step that needs them.
 
 ## Steps
 
@@ -15,14 +15,13 @@ Next.js app on Vercel, reading one value from Neon: one table, one row, `GET /ap
 - **Check:** run it locally first. Lint, tests and the build pass on GitHub. Open the public URL and see the value. Redeploy and see the same value. Compare hashes to show the original CSVs are unchanged.
 - **Could go wrong:** wrong or missing environment variables; the page is cached at build time, so it looks like it reads the database when it doesn't. To rule that out, change the value in Neon and refresh.
 
-### 2. Clean and flag single rows
-Pure functions for city, ZIP, dates, numbers, address parts and limits. Aliases and limits live in one rules file. Each change returns the field, old value, new value and reason.
-- **Needs:** O2
+### 2. Clean and flag single rows (done 2026-12-29)
+Pure functions for city, ZIP, dates, numbers, address parts and limits. Aliases and limits live in one rules file. Each change returns the field, old value, new value and reason. The full list is in [RULES.md](RULES.md).
 - **Check:** unit tests for each rule, including values this file doesn't have (`St.`, `Road`, `North`, `Apt A`, `#A`, unknown city). Run all 187 rows and compare counts with the earlier analysis.
 - **Could go wrong:** rules fitted to this file only; a guess that should have been a flag.
 
 ### 3. Match and merge rows
-Merge only when street address, unit, city and state all match. Send missing units and conflicting valid ZIPs to a person. Label look-alikes "identical details, different address".
+Merge only when street address, unit, city and state all match. Send missing units and conflicting valid ZIPs to a person. Label look-alikes "identical details, different address". Fill missing values from another row of the same house, and mark what is still missing as "needs info".
 - **Needs:** O3
 - **Check:** tests for the same address in two cities, Unit A and Unit B, a missing unit, and a ZIP conflict. The messy file gives 30 merged groups and 29 look-alike sets. Merged values are compared with the clean file, in tests only.
 - **Could go wrong:** merging two real houses, which is worse than missing a duplicate.
@@ -63,7 +62,6 @@ Tests run on Postgres in Docker on the laptop, and on a Postgres service inside 
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| O2 | For each problem type: fix, flag or reject the row. Includes the price and sqft limits, and unclear dates. | Step 2 |
 | O3 | Which value wins when matched rows disagree, by field. Also what a tie does. | Step 3 |
 | O4 | How a bad import is kept away from good data: hold it for approval, allow undo, or both. | Step 4 |
 | O5 | What happens when a new file has a house we already have with different values. | Step 4 |
