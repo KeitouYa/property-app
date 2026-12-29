@@ -5,7 +5,7 @@ Helps a property company with five listing sources turn messy files into one lis
 **Live URL:** https://property-app-lac.vercel.app (no login)  
 **Track:** 3, Messy Property Data  
 **Video walkthrough:** https://github.com/KeitouYa/property-app/issues/1  
-**My 24 hours:** Dec 28, 2026, 3:11 PM to Dec 29, 2026, 3:11 PM PST. About 5 hours of my own work, not counting AI running time.
+**Time:** Dec 28, 2026, 11:34 PM to Dec 29, 2026, 3:51 PM PST. About 5 hours of my own work with practice, not counting AI time.
 
 ## The problem
 
@@ -50,7 +50,7 @@ Open http://localhost:3000 and import `data/messy-properties.csv`. The only vari
 
 ## AI usage
 
-Claude Code wrote the code. See the [AI log](docs/AI_LOG.md), which links the full history.
+Claude Code wrote the code, after a practice version earlier on Dec 28. See the [AI log](docs/AI_LOG.md).
 
 ## Known limitations
 
