@@ -6,6 +6,7 @@ import type { CleanRow } from "../cleaning/types";
 import { inTransaction } from "../db";
 import { ImportError } from "../import-error";
 import { groupRows } from "../merging/merge";
+import { saveReadiness } from "../reporting/readiness";
 import {
   type Change,
   createHouses,
@@ -121,6 +122,7 @@ async function save(
   const changed = new Set(added.filter(({ rows }) => rows.length > 0).map(({ houseId }) => houseId));
   const cause = { importId, actorType: "rule", actor: "house-value", because: "" } as const;
   const questions = await updateHouses(client, houses, changed, cause);
+  await saveReadiness(client, importId);
   return {
     status: "imported",
     id: importId,

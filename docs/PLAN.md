@@ -31,8 +31,7 @@ Tables for imports, raw rows, houses, the change log and review items. Upload a 
 - **Could go wrong:** a query runs on a different connection, outside the transaction; tests point at the live database; files over Vercel's 4.5 MB limit.
 
 ### 5. Import report
-One screen: what arrived, what was fixed, what needs a decision, counts by problem type before and after, and quality by source.
-- **Needs:** O7
+One screen per import: what arrived, what was fixed, what needs a decision, counts by problem type before and after, and quality by source next to its last file. The weekly number is how many houses are ready to use. It's saved after each import.
 - **Check:** counts on screen match counts queried from the database. The screen works at phone width.
 - **Could go wrong:** counting rows in one place and houses in another.
 
@@ -61,5 +60,4 @@ Tests run on Postgres in Docker on the laptop, and on a Postgres service inside 
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| O7 | The quality number a manager tracks each week. | Step 5 |
 | O9 | Whether the export includes houses with unresolved items (marked), or leaves them out. | Step 7 |

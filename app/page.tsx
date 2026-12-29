@@ -1,11 +1,13 @@
+import { readImports } from "@/lib/importing/list";
+import { readReadiness } from "@/lib/reporting/readiness";
 import { ImportPanel } from "./import-panel";
-import { readOverview } from "@/lib/importing/overview";
+import { ReadinessSummary } from "./readiness-summary";
 
 // Read the database on every request, never at build time.
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const overview = await readOverview().catch((error) => {
+  const data = await Promise.all([readReadiness(), readImports()]).catch((error) => {
     console.error("Home page could not read the database", error);
     return null;
   });
@@ -13,20 +15,14 @@ export default async function Home() {
   return (
     <main>
       <h1>Property Data</h1>
-      {overview === null ? (
+      {data === null ? (
         <p>Could not read the database. Try again in a minute.</p>
       ) : (
         <>
-          <p>
-            {count(overview.houses, "house")}, {count(overview.openQuestions, "open question")} for a person.
-          </p>
-          <ImportPanel imports={overview.imports} />
+          <ReadinessSummary readiness={data[0]} />
+          <ImportPanel imports={data[1]} />
         </>
       )}
     </main>
   );
-}
-
-function count(number: number, word: string): string {
-  return `${number.toLocaleString("en-US")} ${word}${number === 1 ? "" : "s"}`;
 }

@@ -39,6 +39,7 @@ A manager at a property company imports the files and checks the problems, and a
 - A newer price from the same source goes by listing date, not upload order, so an old file uploaded late can't win. A listing date in the future is a typo, so it counts as missing.
 - A new file can't replace a value we already have when they disagree. A person decides.
 - A bad import can be undone, instead of holding every file for approval.
+- The weekly number is houses ready to use: nothing missing and nothing waiting for a person. Look-alikes are counted separately, because they cover 119 of 120 houses.
 - Unknown cities are flagged, not queued, so new files don't fill the review queue.
 - Tests only run on a local Postgres, never on Neon.
 

@@ -1,29 +1,24 @@
 import { readFileSync } from "node:fs";
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { POST as undoRoute } from "@/app/api/imports/[id]/undo/route";
 import { POST as importRoute } from "@/app/api/imports/route";
 import type { RawRow } from "@/lib/cleaning/types";
 import { getPool } from "@/lib/db";
-import { readOverview } from "@/lib/importing/overview";
+import { readImports } from "@/lib/importing/list";
 import { readCsv } from "@/lib/importing/read-csv";
 import { undoImport } from "@/lib/importing/undo";
-import { countRows, csv, emptyTables, priceNow, query, snapshot, upload } from "./helpers";
+import { createTestTables } from "../test-db";
+import { countRows, csv, emptyTables, priceNow, query, snapshot, upload, uploaded } from "./helpers";
 
 const messyFile = readFileSync("data/messy-properties.csv");
 const NOTHING = {
   source_rows: 0, houses: 0, house_rows: 0, house_values: 0, questions: 0, question_houses: 0,
 };
 
+beforeAll(createTestTables);
 beforeEach(emptyTables);
 afterEach(() => vi.restoreAllMocks());
 afterAll(() => getPool().end());
-
-/** Uploads a file and returns its id. Fails if it wasn't imported. */
-async function uploaded(bytes: Uint8Array, fileName?: string): Promise<string> {
-  const result = await upload(bytes, fileName);
-  if (result.status !== "imported") throw new Error(`Expected an import, got ${result.status}`);
-  return result.id;
-}
 
 describe("the messy file", () => {
   test("is saved with its houses, questions and history", async () => {
@@ -280,16 +275,14 @@ describe("the site", () => {
     const response = await send({ file: file(csv({}, { address: "99 Elm St" })), name: " Claire " });
     expect(response.status).toBe(200);
     const { id } = await response.json();
-    expect(await readOverview()).toMatchObject({
-      houses: 2,
-      openQuestions: 1,
-      imports: [{ id, fileName: "homes.csv", status: "done", uploadedBy: "Claire", rows: 2, houses: 2, openQuestions: 1 }],
-    });
+    expect(await readImports()).toMatchObject([
+      { id, fileName: "homes.csv", status: "done", uploadedBy: "Claire", rows: 2, houses: 2, openQuestions: 1 },
+    ]);
 
     expect((await undo(id, "")).status).toBe(400);
     expect((await undo(id, "Sam")).status).toBe(200);
     expect((await undo(id, "Sam")).status).toBe(409);
-    expect(await readOverview()).toMatchObject({ houses: 0, openQuestions: 0, imports: [{ status: "undone", undoneBy: "Sam" }] });
+    expect(await readImports()).toMatchObject([{ status: "undone", undoneBy: "Sam", houses: 0, openQuestions: 0 }]);
   });
 
   test("says when a file was imported before", async () => {

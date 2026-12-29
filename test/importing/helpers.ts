@@ -12,6 +12,13 @@ export function csv(...changes: RawRow[]): Uint8Array {
 export const upload = (bytes: Uint8Array, fileName = "test.csv") =>
   importFile({ fileName, bytes, uploadedBy: "Claire", today: IMPORT_DATE });
 
+/** Uploads a file and returns its id. Fails if it wasn't imported. */
+export async function uploaded(bytes: Uint8Array, fileName?: string): Promise<string> {
+  const result = await upload(bytes, fileName);
+  if (result.status !== "imported") throw new Error(`Expected an import, got ${result.status}`);
+  return result.id;
+}
+
 export async function query<T = Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<T[]> {
   return (await getPool().query(sql, values)).rows as T[];
 }

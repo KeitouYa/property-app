@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ImportResult } from "@/lib/importing/import-file";
 import { FILE_TOO_BIG, MAX_FILE_BYTES, MAX_NAME_LENGTH } from "@/lib/importing/limits";
-import type { ImportSummary } from "@/lib/importing/overview";
+import type { ImportSummary } from "@/lib/importing/list";
+import { formatReady, formatTime } from "./format";
 
 const NAME_KEY = "reviewer-name";
 const NO_ANSWER = "No answer from the server. Refresh the page to see if it worked before you try again.";
@@ -25,16 +27,18 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
     if (nameInput.current) nameInput.current.value ||= localStorage.getItem(NAME_KEY) ?? "";
   }, []);
 
-  /** Sends a request and shows what happened. Returns the answer if it worked. */
-  async function send<T>(what: string, url: string, init: RequestInit, describe: (answer: T) => string) {
+  /** Sends a request and shows what happened. `onDone` returns the text to show, if any. */
+  async function send<T>(what: string, url: string, init: RequestInit, onDone: (answer: T) => string | null) {
     localStorage.setItem(NAME_KEY, nameInput.current!.value.trim());
     setBusy(what);
     setMessage(null);
     try {
       const response = await fetch(url, { method: "POST", ...init });
       const answer = await response.json().catch(() => null);
-      if (response.ok && answer) setMessage({ kind: "ok", text: describe(answer) });
-      else setMessage({ kind: "error", text: answer?.error ?? (response.status === 413 ? FILE_TOO_BIG : NO_ANSWER) });
+      if (response.ok && answer) {
+        const text = onDone(answer);
+        if (text) setMessage({ kind: "ok", text });
+      } else setMessage({ kind: "error", text: answer?.error ?? (response.status === 413 ? FILE_TOO_BIG : NO_ANSWER) });
     } catch {
       setMessage({ kind: "error", text: NO_ANSWER });
     } finally {
@@ -52,7 +56,11 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
       setMessage({ kind: "error", text: FILE_TOO_BIG });
       return;
     }
-    await send<ImportResult>("upload", "/api/imports", { body }, (result) => describeImport(file.name, result));
+    await send<ImportResult>("upload", "/api/imports", { body }, (result) => {
+      if (result.status === "already-imported") return describeRepeat(result);
+      router.push(`/imports/${result.id}`);
+      return null;
+    });
     (form.elements.namedItem("file") as HTMLInputElement).value = "";
   }
 
@@ -89,11 +97,18 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
         <ul className="imports">
           {imports.map((item) => (
             <li key={item.id}>
-              <strong>{item.fileName}</strong>
-              <span className="who">
+              {item.status === "done" ? (
+                <Link href={`/imports/${item.id}`}>{item.fileName}</Link>
+              ) : (
+                <strong>{item.fileName}</strong>
+              )}
+              <span className="note">
                 {formatTime(item.importedAt)}, {item.uploadedBy ?? "unknown"}
               </span>
               <span>{describeStatus(item)}</span>
+              {item.status === "done" && item.readyAfter && (
+                <span>Houses ready to use after this import: {formatReady(item.readyAfter)}</span>
+              )}
               {item.status === "done" && item.missingColumns.length > 0 && (
                 <span>Missing columns: {item.missingColumns.join(", ")}</span>
               )}
@@ -113,20 +128,12 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
   );
 }
 
-function describeImport(fileName: string, result: ImportResult): string {
-  if (result.status === "already-imported") {
-    return `Nothing was added. This file was already imported as ${result.fileName} on ${formatTime(new Date(result.importedAt))}.`;
-  }
-  return `Imported ${fileName}. Rows: ${result.rows}. New houses: ${result.newHouses}. Houses we already had: ${result.updatedHouses}. New questions for a person: ${result.questions}.`;
+function describeRepeat({ fileName, importedAt }: Extract<ImportResult, { status: "already-imported" }>): string {
+  return `Nothing was added. This file was already imported as ${fileName} on ${formatTime(new Date(importedAt))}.`;
 }
 
 function describeStatus({ status, error, undoneBy, rows, houses, openQuestions }: ImportSummary): string {
   if (status === "failed") return `Failed. ${error}`;
   if (status === "undone") return `Undone by ${undoneBy}. Its ${rows} rows are no longer used.`;
   return `Rows: ${rows}. Houses: ${houses}. Open questions: ${openQuestions}.`;
-}
-
-/** Always UTC, so the server and every browser show the same text. */
-function formatTime(date: Date): string {
-  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }

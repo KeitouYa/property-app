@@ -1,0 +1,133 @@
+import { getPool } from "../db";
+import type { Id } from "../importing/houses";
+import { type ImportSummary, readImports } from "../importing/list";
+import { countProblems, type HouseInFile, type Problem } from "./problems";
+import type { ReadyCount } from "./readiness";
+
+/** Rows from one source in one file. `bad` ones have a missing or clearly wrong value. */
+export interface SourceCount {
+  rows: number;
+  bad: number;
+}
+
+export interface SourceQuality {
+  source: string;
+  now: SourceCount;
+  /** The last file before this one with rows from the source. */
+  last: SourceCount | null;
+}
+
+export interface Report extends ImportSummary {
+  newHouses: number;
+  /** Houses we already had that got rows from this file. */
+  knownHouses: number;
+  /** Rows without an address. They can't be matched to a house. */
+  rowsLeftOut: number;
+  /** All our houses after the import before this one. */
+  readyBefore: ReadyCount | null;
+  problems: Problem[];
+  /** Worst first. */
+  sources: SourceQuality[];
+}
+
+/** What one file brought and what is still open now. null if there is no such import. */
+export async function readReport(id: Id): Promise<Report | null> {
+  const [summary] = await readImports(id);
+  if (!summary) return null;
+
+  const [totals, readyBefore, houses, sources] = await Promise.all([
+    readTotals(id),
+    readReadyBefore(id),
+    readHouses(id),
+    readSources(id),
+  ]);
+  return { ...summary, ...totals, readyBefore, problems: countProblems(houses), sources };
+}
+
+async function readTotals(id: Id): Promise<Pick<Report, "newHouses" | "knownHouses" | "rowsLeftOut">> {
+  const { rows } = await getPool().query(
+    `SELECT (count(*) FILTER (WHERE first_import = $1))::int AS "newHouses",
+       (count(*) FILTER (WHERE first_import < $1))::int AS "knownHouses",
+       (SELECT count(*)::int FROM source_rows WHERE import_id = $1 AND outcome = 'reject') AS "rowsLeftOut"
+     FROM (
+       SELECT min(r.import_id) AS first_import
+       FROM house_rows hr JOIN source_rows r ON r.id = hr.row_id
+       GROUP BY hr.house_id HAVING bool_or(r.import_id = $1)
+     ) h`,
+    [id],
+  );
+  return rows[0];
+}
+
+async function readReadyBefore(id: Id): Promise<ReadyCount | null> {
+  const { rows } = await getPool().query<ReadyCount>(
+    `SELECT ready_houses AS ready, total_houses AS total FROM imports
+     WHERE id < $1 AND status = 'done' AND ready_houses IS NOT NULL ORDER BY id DESC LIMIT 1`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+async function readHouses(id: Id): Promise<HouseInFile[]> {
+  // The rule of a value question is the last part of "about". The others are named after their kind.
+  const { rows } = await getPool().query<HouseInFile>(
+    `WITH found AS (
+       SELECT hr.house_id, bool_or(c.action = 'merge') AS merged,
+         jsonb_agg(DISTINCT jsonb_build_object('rule', c.actor, 'action', c.action, 'field', c.field,
+           'emptied', c.new_value IS NULL)) FILTER (WHERE c.action <> 'merge') AS findings
+       FROM changes c JOIN house_rows hr ON hr.row_id = c.row_id
+       WHERE c.import_id = $1 AND c.action IN ('fix', 'flag', 'person', 'merge') GROUP BY hr.house_id
+     ), asked AS (
+       SELECT qh.house_id, q.status = 'open' AS open,
+         jsonb_build_object('field', q.field,
+           'rule', CASE WHEN q.kind = 'value' THEN split_part(q.about, '|', 4) ELSE q.kind END) AS question,
+         q.import_id <= i.id AND coalesce(q.answered_at > i.imported_at, true) AND NOT EXISTS (
+           SELECT FROM changes c
+           WHERE c.question_id = q.id AND c.action = 'close-question' AND c.changed_at <= i.imported_at
+         ) AS from_file
+       FROM questions q JOIN question_houses qh ON qh.question_id = q.id JOIN imports i ON i.id = $1
+       WHERE q.kind <> 'look-alike'
+     ), questions AS (
+       SELECT house_id, jsonb_agg(question) FILTER (WHERE open) AS open,
+         jsonb_agg(question) FILTER (WHERE from_file) AS from_file
+       FROM asked GROUP BY house_id
+     ), empty AS (
+       SELECT house_id, jsonb_agg(field) AS fields FROM house_values WHERE status = 'empty' GROUP BY house_id
+     )
+     SELECT coalesce(f.merged, false) AS merged,
+       coalesce(f.findings, '[]') AS findings,
+       coalesce(e.fields, '[]') AS "emptyFields",
+       coalesce(q.open, '[]') AS "openQuestions",
+       coalesce(q.from_file, '[]') AS "questionsFromFile"
+     FROM (
+       SELECT DISTINCT hr.house_id FROM source_rows r JOIN house_rows hr ON hr.row_id = r.id WHERE r.import_id = $1
+     ) h
+     LEFT JOIN found f USING (house_id)
+     LEFT JOIN questions q USING (house_id)
+     LEFT JOIN empty e USING (house_id)`,
+    [id],
+  );
+  return rows;
+}
+
+async function readSources(id: Id): Promise<SourceQuality[]> {
+  const { rows } = await getPool().query<SourceQuality>(
+    `WITH files AS (
+       SELECT r.import_id, coalesce(r.clean ->> 'source', 'No source') AS source, count(*) AS rows,
+         count(*) FILTER (WHERE EXISTS (
+           SELECT FROM changes c
+           WHERE c.row_id = r.id AND c.action IN ('flag', 'person', 'reject') AND c.new_value IS NULL
+         )) AS bad
+       FROM source_rows r JOIN imports i ON i.id = r.import_id
+       WHERE i.status = 'done' AND i.id <= $1 GROUP BY 1, 2
+     ), compared AS (
+       SELECT import_id, source, bad::float / rows AS share,
+         jsonb_build_object('rows', rows, 'bad', bad) AS now,
+         lag(jsonb_build_object('rows', rows, 'bad', bad)) OVER (PARTITION BY source ORDER BY import_id) AS last
+       FROM files
+     )
+     SELECT source, now, last FROM compared WHERE import_id = $1 ORDER BY share DESC, source`,
+    [id],
+  );
+  return rows;
+}

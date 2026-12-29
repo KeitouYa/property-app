@@ -1,6 +1,9 @@
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { GET } from "@/app/api/health/route";
 import { getPool } from "@/lib/db";
+import { createTestTables } from "./test-db";
+
+beforeAll(createTestTables);
 
 afterAll(async () => {
   await getPool().end();

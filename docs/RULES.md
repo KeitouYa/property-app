@@ -99,6 +99,12 @@ A **person** decides:
 - **Columns we don't recognize** are listed, so the manager can rename them and import again.
 - **A separate `unit` column** is used if there is one. If it doesn't match the unit in the address, a person checks it.
 
+## The report
+
+- **Ready to use:** a house with nothing missing and nothing waiting for a person. Look-alikes are counted separately and don't affect it. If no file has a column, such as baths, that value is missing.
+- **Problems before and after** are both counted in houses. Before is when the file arrived, and after is now.
+- **Source quality:** the share of a source's rows with a missing or clearly wrong value. Formatting we fixed and days listed don't count. It's shown next to the source's last file, without a verdict.
+
 ## Not checked
 
 Lot size, ARV, repair, rent and days listed have no limits.

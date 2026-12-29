@@ -126,4 +126,36 @@ CREATE OR REPLACE TRIGGER keep_source_rows BEFORE UPDATE OR DELETE ON source_row
 CREATE OR REPLACE TRIGGER keep_changes BEFORE UPDATE OR DELETE ON changes
   FOR EACH ROW EXECUTE FUNCTION refuse_change();
 
+-- How many houses were ready to use after each import. This can't be worked out later.
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS ready_houses integer;
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS total_houses integer;
+
+CREATE INDEX IF NOT EXISTS question_houses_house_id ON question_houses (house_id);
+CREATE INDEX IF NOT EXISTS changes_question_id ON changes (question_id) WHERE question_id IS NOT NULL;
+
+-- One line per house. A house is ready to use when nothing is missing and nothing is waiting.
+CREATE OR REPLACE VIEW house_readiness AS
+SELECT
+  h.house_id,
+  -- A field has no value, and nobody has been asked about it
+  EXISTS (
+    SELECT FROM house_values v
+    WHERE v.house_id = h.house_id AND v.status = 'empty' AND NOT EXISTS (
+      SELECT FROM question_houses qh JOIN questions q ON q.id = qh.question_id
+      WHERE qh.house_id = v.house_id AND q.field = v.field AND q.status = 'open'
+    )
+  ) AS missing,
+  -- A person still has to decide something. Look-alikes are counted separately
+  EXISTS (
+    SELECT FROM question_houses qh JOIN questions q ON q.id = qh.question_id
+    WHERE qh.house_id = h.house_id AND q.status = 'open' AND q.kind <> 'look-alike'
+  ) AS waiting
+FROM (SELECT DISTINCT house_id FROM house_rows) h;
+
+-- Fills in the number for the last import from before we saved it. Does nothing after that.
+UPDATE imports
+SET (ready_houses, total_houses) =
+  (SELECT count(*) FILTER (WHERE NOT missing AND NOT waiting), count(*) FROM house_readiness)
+WHERE ready_houses IS NULL AND id = (SELECT max(id) FROM imports WHERE status = 'done');
+
 COMMIT;
