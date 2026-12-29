@@ -1,14 +1,13 @@
 import { getPool } from "../db";
 import type { Id } from "../importing/houses";
 import type { HouseField, Value } from "../merging/house";
+import { type HouseState, readStates } from "./state";
 
 export const FILTERS = ["all", "ready", "waiting", "missing"] as const;
 export type Filter = (typeof FILTERS)[number];
 
-export interface HouseLine {
+export interface HouseLine extends HouseState {
   id: Id;
-  missing: boolean;
-  waiting: boolean;
   values: Partial<Record<HouseField, Value | null>>;
 }
 
@@ -17,8 +16,8 @@ export const MAX_HOUSES = 200;
 
 /** Houses by address. `search` looks in the street, city and ZIP. */
 export async function readHouseList(filter: Filter, search: string): Promise<{ total: number; houses: HouseLine[] }> {
-  const { rows } = await getPool().query<HouseLine & { total: number }>(
-    `SELECT h.house_id AS id, h.missing, h.waiting, v.values, count(*) OVER ()::int AS total
+  const { rows } = await getPool().query<Pick<HouseLine, "id" | "values"> & { total: number }>(
+    `SELECT h.house_id AS id, v.values, count(*) OVER ()::int AS total
      FROM house_readiness h
      CROSS JOIN LATERAL (
        SELECT jsonb_object_agg(v.field, coalesce(v.entered_value, r.clean -> v.field)) AS values
@@ -31,5 +30,6 @@ export async function readHouseList(filter: Filter, search: string): Promise<{ t
      ORDER BY v.values ->> 'city', substring(v.values ->> 'address' FROM '\\s(.*)'), h.house_id LIMIT ${MAX_HOUSES}`,
     [filter, search],
   );
-  return { total: rows[0]?.total ?? 0, houses: rows };
+  const states = await readStates(rows.map((row) => row.id));
+  return { total: rows[0]?.total ?? 0, houses: rows.map(({ id, values }) => ({ id, values, ...states.get(id)! })) };
 }

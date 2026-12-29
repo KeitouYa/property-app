@@ -1,8 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { getPool } from "../db";
 import { buildFrom, byHouse, type HouseRows, type Id, loadHouses, type SavedRow } from "../importing/houses";
-import { type House, HOUSE_FIELDS, type HouseField, isSame, type Value } from "../merging/house";
-import { formatAddress, formatValue } from "./text";
+import { type House, type HouseField, isSame, type Value } from "../merging/house";
 
 export type QuestionKind = "value" | "missing-unit" | "zip-conflict" | "look-alike";
 
@@ -47,45 +45,58 @@ export interface Choice {
   inUse: boolean;
 }
 
-export interface HouseCard {
+/** A house in a question, with the groups of rows it is made of. */
+export interface ComparedHouse {
   id: Id;
-  address: string;
-  values: Record<HouseField, Value | null>;
-  rows: number;
-  sources: string[];
+  parts: HouseRows[];
+  house: House;
 }
 
-export interface QuestionView {
-  id: Id;
-  kind: QuestionKind;
-  field: HouseField | null;
-  /** The rule that raised it. Only for a question about a value. */
-  rule: string | null;
-  reason: string;
-  status: SavedQuestion["status"];
-  /** Sent back with the answer, so nobody overwrites something they haven't seen. */
-  version: string;
-  seen: Value[];
-  /** The one with the newest listing first. */
-  choices: Choice[];
-  /** Values that are outside the limits or can't be read. */
-  wrong: (Origin & { original: string })[];
+/** A question with the houses it is about, as they are now. */
+export interface Asked {
+  question: SavedQuestion;
   /** For a question about houses, the one to compare the others with comes first. */
-  houses: HouseCard[];
-  answer: { by: string; at: Date; text: string } | null;
+  houses: ComparedHouse[];
 }
 
 export async function findQuestion(db: Pool | PoolClient, id: Id): Promise<SavedQuestion | null> {
+  return (await findQuestions(db, [id]))[0] ?? null;
+}
+
+/** In the order of the ids, without the ones that don't exist. */
+export async function findQuestions(db: Pool | PoolClient, ids: Id[]): Promise<SavedQuestion[]> {
   // Compared as text, so an id that isn't a number is simply not found.
   const { rows } = await db.query<SavedQuestion>(
     `SELECT q.id, q.import_id AS "importId", q.kind, q.field, q.about, q.reason, q.status,
        q.answered_by AS "answeredBy", q.answered_at AS "answeredAt", q.answer_value AS "answerValue",
        coalesce(q.seen, '[]') AS seen,
        (SELECT array_agg(house_id::text ORDER BY house_id) FROM question_houses WHERE question_id = q.id) AS houses
-     FROM questions q WHERE q.id::text = $1`,
-    [id],
+     FROM questions q WHERE q.id::text = ANY ($1) ORDER BY array_position($1, q.id::text)`,
+    [ids],
   );
-  return rows[0] ?? null;
+  return rows;
+}
+
+/** Puts the questions together with their houses. */
+export async function loadAsked(db: Pool | PoolClient, questions: SavedQuestion[]): Promise<Asked[]> {
+  const about = ({ kind, status, houses, seen }: SavedQuestion) => (kind === "value" || status === "open" ? houses : (seen as Id[]));
+  const { rows } = await db.query<{ house_id: Id }>(
+    "SELECT DISTINCT house_id FROM house_rows WHERE coalesce(merged_from, house_id) = ANY ($1) OR house_id = ANY ($1)",
+    [questions.flatMap(about)],
+  );
+  const { groups, values } = await loadHouses(db, rows.map((row) => row.house_id));
+  const isAboutHouses = questions.some((question) => question.kind !== "value");
+  const merges: Merges = isAboutHouses ? await loadMerges(db) : new Map();
+  const byId = byHouse(groups);
+
+  return questions.map((question) => {
+    if (question.kind !== "value") {
+      return { question, houses: housesToCompare(question, applyMerges(groups, withoutAnswer(question, merges))) };
+    }
+    const id = groups.find((group) => group.id === question.houses[0])?.houseId;
+    const parts = id && byId.get(id);
+    return { question, houses: parts ? [{ id, parts, house: buildFrom(parts, values.get(id)) }] : [] };
+  });
 }
 
 export function versionOf({ status, answeredAt }: SavedQuestion): string {
@@ -120,7 +131,7 @@ export function withoutAnswer(question: SavedQuestion, merges: Merges): Merges {
 }
 
 /** The houses a question compares, with their groups. The one to compare the others with comes first. */
-export function housesToCompare(question: SavedQuestion, groups: HouseRows[]): { id: Id; parts: HouseRows[]; house: House }[] {
+export function housesToCompare(question: SavedQuestion, groups: HouseRows[]): ComparedHouse[] {
   const asked = new Set(question.status === "open" ? question.houses : (question.seen as Id[]));
   const idOf = (group: HouseRows) => (question.status === "open" ? group.houseId : group.id);
   const ids = new Set(groups.filter((group) => asked.has(idOf(group))).map((group) => group.houseId));
@@ -140,64 +151,7 @@ export function housesToCompare(question: SavedQuestion, groups: HouseRows[]): {
   );
 }
 
-/** Everything the page needs to ask a question or show its answer. null if there is no such question. */
-export async function readQuestion(id: Id): Promise<QuestionView | null> {
-  const db = getPool();
-  const question = await findQuestion(db, id);
-  if (!question) return null;
-
-  const { kind, field, reason, status, answeredBy, answeredAt } = question;
-  const base = { id, kind, field, rule: ruleOf(question), reason, status, version: versionOf(question) };
-  const answer = (text: string) => (answeredBy && answeredAt ? { by: answeredBy, at: answeredAt, text } : null);
-  const houses = await loadHouses(db, await currentHouses(db, question));
-
-  if (kind === "value") {
-    const [current] = byHouse(houses.groups);
-    const text = formatValue(field!, question.answerValue as Value | null);
-    if (!current) return { ...base, seen: [], choices: [], wrong: [], houses: [], answer: answer(text) };
-    const [houseId, parts] = current;
-    const house = buildFrom(parts, houses.values.get(houseId));
-    const { candidates } = house.fields[field!];
-    return {
-      ...base,
-      seen: candidates,
-      choices: candidates
-        .map((value) => describeChoice(house, field!, value))
-        .sort((a, b) => newestFirst(a.rows[0], b.rows[0])),
-      wrong: house.fields[field!].values
-        .filter((v) => v.state === "wrong")
-        .map(({ row }) => ({ ...originOf(row as SavedRow), original: row.raw[field!] ?? "" }))
-        .sort(newestFirst),
-      houses: [describeHouse(houseId, house)],
-      answer: answer(text),
-    };
-  }
-
-  const merges = withoutAnswer(question, await loadMerges(db));
-  const compared = housesToCompare(question, applyMerges(houses.groups, merges));
-  return {
-    ...base,
-    seen: compared.map((house) => house.id),
-    choices: [],
-    wrong: [],
-    houses: compared.map((house) => describeHouse(house.id, house.house)),
-    answer: answer(describeMerge(question, compared)),
-  };
-}
-
-/** The houses this question is about, by the id they have now. */
-async function currentHouses(db: Pool, { kind, status, houses, seen }: SavedQuestion): Promise<Id[]> {
-  const { rows } = await db.query<{ house_id: Id }>(
-    "SELECT DISTINCT house_id FROM house_rows WHERE coalesce(merged_from, house_id) = ANY ($1) OR house_id = ANY ($1)",
-    [kind === "value" || status === "open" ? houses : seen],
-  );
-  return rows.map((row) => row.house_id);
-}
-
-export function describeMerge(
-  { answerValue }: SavedQuestion,
-  compared: { id: Id; house: House }[],
-): string {
+export function describeMerge({ answerValue }: SavedQuestion, compared: ComparedHouse[]): string {
   const merged = answerValue as Merge | null;
   if (!merged || merged.merged.length === 0) return "Not the same house";
   const nameOf = (id: Id) => compared.find((house) => house.id === id)?.house.fields.address.value;
@@ -205,10 +159,10 @@ export function describeMerge(
   return `Same house as ${nameOf(merged.keep) ?? "another one"}: ${others || "a house that is no longer here"}`;
 }
 
-const originOf = ({ values }: SavedRow): Origin => ({ source: values.source, listedDate: values.listed_date });
+export const originOf = ({ values }: SavedRow): Origin => ({ source: values.source, listedDate: values.listed_date });
 
 /** Listings without a date come last. */
-const newestFirst = (a?: Origin, b?: Origin) => (b?.listedDate ?? "").localeCompare(a?.listedDate ?? "");
+export const newestFirst = (a?: Origin, b?: Origin) => (b?.listedDate ?? "").localeCompare(a?.listedDate ?? "");
 
 export function describeChoice(house: House, field: HouseField, value: Value): Choice {
   const { values, answer, value: now } = house.fields[field];
@@ -221,15 +175,5 @@ export function describeChoice(house: House, field: HouseField, value: Value): C
     rows: rows.map((v) => originOf(v.row as SavedRow)).sort(newestFirst),
     by: rows.length === 0 ? (answer?.by ?? null) : null,
     inUse: isSame(value, now),
-  };
-}
-
-function describeHouse(id: Id, house: House): HouseCard {
-  return {
-    id,
-    address: formatAddress(house),
-    values: Object.fromEntries(HOUSE_FIELDS.map((field) => [field, house.fields[field].value])) as HouseCard["values"],
-    rows: house.rows.length,
-    sources: [...new Set(house.rows.map((row) => row.values.source ?? "No source"))],
   };
 }

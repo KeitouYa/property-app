@@ -12,6 +12,7 @@ import {
   type Value,
 } from "../merging/house";
 import { findReviews, keyOf } from "../merging/merge";
+import type { ReadyCount } from "../reporting/readiness";
 
 /** Ids are bigint in the database. pg returns those as text. */
 export type Id = string;
@@ -52,7 +53,8 @@ export interface Change {
   houseId?: Id;
   questionId?: Id;
   field?: string;
-  oldValue?: string | number | null;
+  /** The line for a whole import has the number of ready houses from just before it. */
+  oldValue?: string | number | ReadyCount | null;
   newValue?: string | number | null;
   inferred?: boolean;
 }

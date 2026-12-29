@@ -5,14 +5,15 @@ import { type FormEvent, useState } from "react";
 import { formatCount } from "@/app/format";
 import { NameInput } from "@/app/name-input";
 import { HOUSE_FIELDS, type HouseField } from "@/lib/merging/house";
-import type { HouseCard, QuestionView } from "@/lib/review/question";
+import type { HouseCard } from "@/lib/review/view";
 import { describeField } from "@/lib/review/text";
+import { type FormProps, SaveRow } from "./save-row";
 import { useAnswer } from "./use-answer";
 
 /** Same house or not, for each house compared with the first one. */
-export function SameHouseForm({ question, next }: { question: QuestionView; next: string }) {
+export function SameHouseForm({ question, leave, isChange }: FormProps) {
   const [base, ...others] = question.houses;
-  const { name, busy, error, setError, send, clear } = useAnswer(question, next);
+  const { name, busy, error, setError, send, clear } = useAnswer(question);
   const [same, setSame] = useState<Record<string, boolean>>({});
   const [kept, setKept] = useState<string | null>(null);
 
@@ -31,14 +32,17 @@ export function SameHouseForm({ question, next }: { question: QuestionView; next
   if (!base) return null;
   return (
     <form onSubmit={submit}>
-      <p className="note">The same for all: {describeShared(question.houses)}</p>
+      <p className="soft">The same for all: {describeShared(question.houses)}</p>
       <div>
-        <House house={base} fields={different} />
+        <div className="base">
+          <House house={base} fields={different} />
+          {others.length > 1 && <p className="soft">Compare each house below with this one.</p>}
+        </div>
         {others.map((house) => (
           <fieldset key={house.id} className="house">
             <legend className="hidden">{house.address}</legend>
             <House house={house} fields={different} />
-            <span className="pair">
+            <span className="row">
               {[true, false].map((isSame) => (
                 <label key={String(isSame)} className="option">
                   <input
@@ -59,7 +63,7 @@ export function SameHouseForm({ question, next }: { question: QuestionView; next
       </div>
       {together.length > 1 && (
         <label>
-          Address to keep
+          Keep this address
           <select value={keep.id} onChange={(event) => setKept(event.target.value)}>
             {together.map((house) => (
               <option key={house.id} value={house.id}>
@@ -73,10 +77,7 @@ export function SameHouseForm({ question, next }: { question: QuestionView; next
       <p role="alert" className="error">
         {error}
       </p>
-      <p className="actions">
-        <button disabled={busy}>{busy ? "Saving…" : "Save and next"}</button>
-        <Link href={next}>Skip</Link>
-      </p>
+      <SaveRow busy={busy} leave={leave} isChange={isChange} />
     </form>
   );
 }
@@ -85,10 +86,10 @@ function House({ house, fields }: { house: HouseCard; fields: HouseField[] }) {
   return (
     <div className="house">
       <Link href={`/houses/${house.id}`}>{house.address}</Link>
-      <span className="note">
+      <span className="soft">
         {formatCount(house.rows, "row")} from {house.sources.join(", ")}
       </span>
-      {fields.length > 0 && <span className="note">{fields.map((field) => describeField(field, house.values[field])).join(" · ")}</span>}
+      {fields.length > 0 && <span className="soft">{fields.map((field) => describeField(field, house.values[field])).join(" · ")}</span>}
     </div>
   );
 }

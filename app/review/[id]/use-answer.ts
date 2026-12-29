@@ -1,12 +1,12 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { AnswerInput, AnswerResult } from "@/lib/review/answer";
-import type { QuestionView } from "@/lib/review/question";
+import type { QuestionView } from "@/lib/review/view";
 
 const NO_ANSWER = "No answer from the server. Refresh the page to see if it was saved before you try again.";
 
-/** Sends an answer and goes to the next question. Both forms use this. */
-export function useAnswer(question: QuestionView, next: string) {
+/** Sends an answer and shows what was saved. Both forms use this. */
+export function useAnswer(question: QuestionView) {
   const router = useRouter();
   const name = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function useAnswer(question: QuestionView, next: string) {
         await response.json().catch(() => null);
       if (!result) setError(NO_ANSWER);
       else if (result.status === undefined) setError(result.error);
-      else if (result.status === "saved") router.push(`${next}?saved=${id}`);
+      else if (result.status === "saved") router.replace(`/review/${result.id}?saved`);
       else if (result.status === "answered") router.replace(`/review/${id}?late`);
       else if (result.status === "confirm") {
         setWarned(JSON.stringify(input));

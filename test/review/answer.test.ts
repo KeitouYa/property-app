@@ -29,7 +29,7 @@ describe("the 13 houses in the messy file", () => {
       [322000, ["LEGACY"]],
       [341000, ["county_records"]],
     ]);
-    expect(await answer(ash, pick(341000))).toEqual({ status: "saved" });
+    expect(await answer(ash, pick(341000))).toMatchObject({ status: "saved" });
     expect(await valueOf("4347 Ash Ave")).toEqual({ status: "person", value: 341000 });
 
     const poplar = await about("234 poplar st");
@@ -124,7 +124,7 @@ describe("saving an answer", () => {
     const id = await theQuestion();
     expect(await answer(id, type("12000"))).toEqual({ status: "confirm", message: expect.stringContaining("4% of the ARV") });
     expect(await openIds()).toEqual([id]);
-    expect(await answer(id, type("12000"), { confirmed: true })).toEqual({ status: "saved" });
+    expect(await answer(id, type("12000"), { confirmed: true })).toMatchObject({ status: "saved" });
     expect(await openIds()).toEqual([]);
   });
 });
@@ -246,8 +246,8 @@ describe("other questions", () => {
   test("a price that doesn't fit the ARV: the price is right, or the ARV is corrected", async () => {
     await uploaded(csv({ list_price: "30000" }, { address: "1 Pine St", list_price: "30000", arv_estimate: "310000" }));
     const [first, second] = await openIds("kind = 'value'");
-    expect(await answer(first, pick(30000))).toEqual({ status: "saved" });
-    expect(await answer(second, { how: "type", text: "$45,000", field: "arv_estimate" })).toEqual({ status: "saved" });
+    expect(await answer(first, pick(30000))).toMatchObject({ status: "saved" });
+    expect(await answer(second, { how: "type", text: "$45,000", field: "arv_estimate" })).toMatchObject({ status: "saved" });
     expect(await valueOf("1 Pine St", "arv_estimate")).toEqual({ status: "person", value: 45000 });
     expect(await openIds("kind = 'value'")).toEqual([]);
     expect(await readReadiness()).toMatchObject({ ready: 2 });
@@ -275,7 +275,7 @@ describe("the site", () => {
     expect((await send("abc", body)).status).toBe(404);
 
     const saved = await send(id, body);
-    expect([saved.status, await saved.json()]).toEqual([200, { status: "saved" }]);
+    expect([saved.status, await saved.json()]).toMatchObject([200, { status: "saved" }]);
     const late = await send(id, { ...body, name: "Sam" });
     expect([late.status, await late.json()]).toEqual([409, { status: "answered", by: "Claire", text: "$210,000" }]);
   });

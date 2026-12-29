@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCount } from "@/app/format";
+import { Frame } from "@/app/frame";
 import { LocalTime } from "@/app/local-time";
-import { fieldLabel } from "@/lib/cleaning/text";
-import { type QuestionView, readQuestion } from "@/lib/review/question";
-import { nextPage, readQueue } from "@/lib/review/queue";
-import { describeField } from "@/lib/review/text";
-import { SavedNote } from "../saved-note";
+import { fieldName, describeField, formatValue } from "@/lib/review/text";
+import { nextOpen, readQueue, readStreet } from "@/lib/review/queue";
+import { type QuestionView, readQuestion } from "@/lib/review/view";
+import { Skipped } from "../fix-list";
+import { Decided } from "./decided";
 import { SameHouseForm } from "./same-house-form";
 import { ValueForm } from "./value-form";
 
@@ -15,78 +15,103 @@ export const dynamic = "force-dynamic";
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; change?: string; late?: string }>;
+  searchParams: Promise<{ saved?: string; change?: string; late?: string; skipped?: string }>;
 }
 
 export default async function ReviewQuestion({ params, searchParams }: Props) {
   const { id } = await params;
-  const { saved, change, late } = await searchParams;
-  const [question, queue] = await Promise.all([readQuestion(id), readQueue()]);
+  const { saved, change, late, skipped } = await searchParams;
+  const [question, queue, skippedStreet] = await Promise.all([readQuestion(id), readQueue(), readStreet(skipped ?? null)]);
   if (!question) notFound();
 
   const isLookAlike = question.kind === "look-alike";
-  const ids = isLookAlike ? queue.lookAlikes : queue.waiting;
-  const next = nextPage(ids, id);
-  const isAsked = question.status === "open" || (question.status === "answered" && change !== undefined);
-  const Form = question.kind === "value" ? ValueForm : SameHouseForm;
-  const house = question.kind === "value" ? question.houses[0] : undefined;
+  const items = isLookAlike ? queue.lookAlikes : queue.decisions;
+  const list = isLookAlike ? "/review/look-alikes" : "/review";
+  const number = items.findIndex((item) => item.id === id) + 1;
+  const next = nextOpen(items, id);
+  const isChange = question.status === "answered" && change !== undefined;
 
   return (
-    <main>
-      <Link href="/">Home</Link>
-      <p className="note">{formatCount(ids.length, isLookAlike ? "look-alike set" : "question")} left</p>
-      <h1>{titleOf(question)}</h1>
-      <p className="note">{factsOf(question)}</p>
-      {house && <Link href={`/houses/${house.id}`}>More about this house</Link>}
-      <SavedNote id={saved} />
-      <section>
-        <h2>{askAbout(question)}</h2>
-        {question.status === "closed" && <p>This question is no longer needed. A new file or an undo settled it.</p>}
-        {question.answer && (
-          <p className="info">
-            {question.status === "answered" ? "Already answered" : "It was answered"} by {question.answer.by} on{" "}
-            <LocalTime at={question.answer.at} />: {question.answer.text}.
-            {late !== undefined && question.status === "answered" && " Your answer was not saved."}
-          </p>
-        )}
-        {isAsked ? (
-          <Form key={`${id} ${question.version}`} question={question} next={next} />
-        ) : (
-          <p className="actions">
-            <Link href={next}>Next</Link>
-            {question.status === "answered" && <Link href={`/review/${id}?change`}>Change the answer</Link>}
-          </p>
-        )}
-      </section>
-    </main>
+    <Frame current="fix">
+      {skippedStreet && <Skipped street={skippedStreet} />}
+      <Link href={list} className="back">
+        ‹ {isLookAlike ? "All look-alikes" : "All houses to fix"}
+      </Link>
+      {question.status === "closed" && <Closed question={question} list={list} />}
+      {question.status === "answered" && !isChange && (
+        <Decided
+          question={question}
+          list={list}
+          items={items}
+          next={next}
+          hasLookAlikes={!isLookAlike && nextOpen(queue.lookAlikes) !== null}
+          when={saved !== undefined ? "saved" : late !== undefined ? "late" : "earlier"}
+        />
+      )}
+      {(question.status === "open" || isChange) && (
+        <Question
+          question={question}
+          position={number > 0 ? `${isLookAlike ? "Set" : "Decision"} ${number} of ${items.length}` : null}
+          leave={isChange ? `/review/${id}` : `${next ? `/review/${next}` : list}?skipped=${id}`}
+          isChange={isChange}
+        />
+      )}
+    </Frame>
   );
 }
 
-function titleOf({ kind, houses }: QuestionView): string {
-  if (houses.length === 0) return "This house is no longer here";
-  return kind === "value" ? houses[0].address : `Same house as ${houses[0].address}?`;
+function Closed({ question: { houses }, list }: { question: QuestionView; list: string }) {
+  return (
+    <>
+      <h1>{houses[0]?.address ?? "This house is no longer here"}</h1>
+      <section className="next">
+        <p>This question is no longer needed. A new file, an undo or another answer settled it.</p>
+        <Link href={list} className="button">
+          Back to the list
+        </Link>
+      </section>
+    </>
+  );
+}
+
+function Question({ question, position, leave, isChange }: { question: QuestionView; position: string | null; leave: string; isChange: boolean }) {
+  const { id, kind, houses, version, story, ask, comeback, answer } = question;
+  const isValue = kind === "value";
+  const Form = isValue ? ValueForm : SameHouseForm;
+  return (
+    <>
+      {isChange && (
+        <p className="banner warn">
+          <strong>You are changing an answer.</strong> {answer?.text} The old answer stays in the history.
+        </p>
+      )}
+      {position && <p className="soft">{position}</p>}
+      <h1>{isValue ? houses[0].address : ask}</h1>
+      <section>
+        {comeback && !isChange && (
+          <p className="banner warn">
+            <strong>This was decided before.</strong> {comeback.decided} on <LocalTime at={comeback.at} />. {comeback.since}
+          </p>
+        )}
+        {isValue ? <p className="big">{[story, ask].filter(Boolean).join(" ")}</p> : <p>{story}</p>}
+        {isValue && <Facts question={question} />}
+        <Form key={`${id} ${version}`} question={question} leave={leave} isChange={isChange} />
+      </section>
+      {isValue && <Link href={`/houses/${houses[0].id}`}>See the whole house</Link>}
+    </>
+  );
 }
 
 /** What helps to judge a price or size. */
-function factsOf({ kind, houses, field }: QuestionView): string {
-  if (kind !== "value" || houses.length === 0) return "";
+function Facts({ question: { houses, field } }: { question: QuestionView }) {
   const { values } = houses[0];
-  const fields = (["list_price", "arv_estimate", "beds", "baths", "sqft"] as const).filter((name) => name !== field);
-  return fields.map((name) => describeField(name, values[name])).join(" · ");
-}
-
-function askAbout({ kind, field, rule, reason }: QuestionView): string {
-  if (kind !== "value") return reason;
-  const label = fieldLabel(field!);
-  switch (rule) {
-    case "rows-disagree":
-      return `The sources disagree on the ${label}. Which one is right?`;
-    case "outside-limit":
-    case "number-unreadable":
-      return `The ${label} is clearly wrong. What is the real one?`;
-    case "price-vs-arv":
-      return "The price doesn't fit the ARV. Which one is wrong?";
-    default:
-      return `What is the right ${label}?`;
-  }
+  const names = (["beds", "baths", "sqft", "list_price"] as const).filter((name) => name !== field);
+  const facts = names.map((name) => describeField(name, values[name])).join(" · ");
+  const arv = values.arv_estimate;
+  return (
+    <p className="soft">
+      {facts.charAt(0).toUpperCase() + facts.slice(1)}. {fieldName("arv_estimate")}{" "}
+      {arv === null || field === "arv_estimate" ? "is" : `${formatValue("arv_estimate", arv)}:`} the estimated value after repairs.
+    </p>
+  );
 }

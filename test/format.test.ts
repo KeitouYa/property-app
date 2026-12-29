@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { formatLocalTime, formatShare, formatUtcTime } from "@/app/format";
+import { describeReady, describeWaiting, formatLocalTime, formatShare, formatUtcTime } from "@/app/format";
 
 test("a share is rounded like people do it", () => {
   expect(formatShare(69, 120)).toBe("69 of 120 (58%)");
@@ -12,6 +12,16 @@ test("a share is rounded like people do it", () => {
       expect(formatShare(part, total)).toBe(`${part} of ${total} (${percent}%)`);
     }
   }
+});
+
+test("says how many houses are ready and how many need a decision", () => {
+  expect(describeReady({ ready: 70, total: 120 })).toBe("70 of 120 houses (58%) are ready to use");
+  expect(describeReady({ ready: 1, total: 1 })).toBe("1 of 1 house (100%) is ready to use");
+  expect(describeWaiting(13, 13)).toBe("13 houses need a decision from you");
+  expect(describeWaiting(1, 1)).toBe("1 house needs a decision from you");
+  // One house can need two, and two houses with different ZIPs need one together.
+  expect(describeWaiting(12, 13)).toBe("12 houses need 13 decisions from you");
+  expect(describeWaiting(2, 1)).toBe("2 houses need 1 decision from you");
 });
 
 const zone = process.env.TZ;

@@ -35,7 +35,7 @@ One screen per import: what arrived, what was fixed, what needs a decision, coun
 - **Check:** counts on screen match counts queried from the database. The screen works at phone width.
 - **Could go wrong:** counting rows in one place and houses in another.
 
-### 6. Review queue and history
+### 6. Review queue and history (done 2026-12-29)
 Approve, reject or edit an item. Each house shows where its values came from and every change.
 - **Who decided:** a typed name, saved with each answer. There is no login, so it's a record, not proof.
 - **Also needed:** later imports and undo must respect a person's answer. No answers exist before this step, so step 4 doesn't handle them.
@@ -47,7 +47,16 @@ Download all houses as a CSV file for Excel. Each one says if it's ready, what i
 - **Check:** the counts in the file match the home page, and every empty value is explained. Open a file with formulas in Excel and see that none of them runs.
 - **Could go wrong:** analysts treat unresolved values as trusted; spreadsheet formulas hidden in imported text.
 
-### 8. Second file and submission
+### 8. One path through the site
+Each page worked, but they didn't connect. Now a menu is on every page, and each page says where you are, what just happened and what to do next.
+- **The path:** import a file, see what's wrong, fix houses from a numbered list, download. After saving, you stay on the house and see what you saved and if the house is ready.
+- **A later file:** shows how many houses are new, how many we already had, how many rows were left out, and the ready number before and after.
+- **A house that comes back:** says who decided what, and which file or undo is the reason we ask again.
+- **Not changed:** the data rules and the database.
+- **Check:** walk the whole path with two files at phone width and on a computer. Every number must match the home page.
+- **Could go wrong:** two pages count the same thing in different ways; after saving it isn't clear if it worked.
+
+### 9. Second file and submission
 - **Check:** import a new file with different problems, go through the whole flow on the live site, on desktop and at phone width, and follow the README from a fresh clone.
 - **Could go wrong:** the new file exposes a weak rule late. Leave time for fixes, the video and the logs.
 

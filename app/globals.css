@@ -1,75 +1,215 @@
+:root {
+  color-scheme: light;
+  --ink: #1c2024;
+  --soft: #57606a;
+  --line: #d9dde1;
+  --field: #8b949e;
+  --blue: #1f5fbf;
+  --pale: #e8f0fb;
+  --good: #1d6b34;
+  --good-pale: #e6f4ea;
+  --wait: #7a4d00;
+  --wait-pale: #fdf3dc;
+}
+
 * {
   box-sizing: border-box;
+  min-width: 0;
 }
 
 body {
   margin: 0;
-  color: #1c2024;
+  color: var(--ink);
   background: #f7f8f9;
   font: 16px/1.5 system-ui, sans-serif;
 }
 
-main {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
-}
-
-h1 {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 1.6rem;
-}
-
-h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.15rem;
-}
-
-section {
-  margin-top: 1.5rem;
-  padding: 1rem;
+/* The menu */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: #fff;
-  border: 1px solid #d9dde1;
-  border-radius: 8px;
+  border-bottom: 1px solid var(--line);
 }
 
-form {
-  display: grid;
-  gap: 1rem;
+header > div,
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1rem;
 }
 
-label {
-  display: grid;
-  gap: 0.25rem;
+.brand {
+  display: block;
+  padding-top: 0.5rem;
+  color: var(--soft);
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
-/* 16px keeps iPhones from zooming in when the field is tapped. */
-input,
-select {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0.5rem;
-  font: inherit;
-  font-weight: 400;
-  border: 1px solid #8b949e;
-  border-radius: 6px;
+header nav {
+  display: flex;
+  justify-content: space-between;
 }
 
-input[type="radio"] {
-  width: 1.25rem;
-  min-height: 1.25rem;
-  margin: 0.1rem 0 0;
-  flex: none;
+header nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 46px;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
 }
 
+header nav a[aria-current] {
+  color: var(--blue);
+  font-weight: 600;
+  border-color: var(--blue);
+}
+
+.count {
+  padding: 0 0.45rem;
+  color: #fff;
+  background: var(--blue);
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Pages are a stack of blocks with the same space between them. */
+main {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1rem;
+  padding-bottom: 3rem;
+}
+
+@media (min-width: 640px) {
+  header > div {
+    display: flex;
+    align-items: center;
+    gap: 2.5rem;
+  }
+
+  .brand {
+    padding: 0;
+    color: inherit;
+    font-size: 1rem;
+  }
+
+  header nav {
+    gap: 2rem;
+  }
+
+  main {
+    padding-top: 1.5rem;
+  }
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
 fieldset {
-  min-width: 0;
   margin: 0;
-  padding: 0;
-  border: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 1.1rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+h1,
+p,
+td,
+th {
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--blue);
+}
+
+:focus-visible {
+  outline: 3px solid #8db4ee;
+  outline-offset: 2px;
+}
+
+section,
+form,
+.status {
+  display: grid;
+  gap: 0.75rem;
+}
+
+section {
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+section > .button,
+section > div > .button,
+section > button {
+  justify-self: start;
+}
+
+section > div {
+  display: grid;
+  gap: 0.5rem;
+}
+
+section > div + div {
+  margin-top: 0.5rem;
+}
+
+.next {
+  background: var(--pale);
+  border-color: #b7cdee;
+}
+
+.problems {
+  border-color: #e2bf72;
+}
+
+.big {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.soft {
+  color: var(--soft);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.good {
+  color: var(--good);
+}
+
+.wait {
+  color: var(--wait);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 40px;
+  margin: -0.5rem 0;
 }
 
 .hidden {
@@ -80,21 +220,71 @@ fieldset {
   clip-path: inset(50%);
 }
 
-button {
-  min-height: 44px;
-  padding: 0 1.25rem;
+/* What just happened */
+.banner,
+.error {
+  padding: 0.75rem;
+  background: var(--good-pale);
+  border-radius: 8px;
+}
+
+.banner.warn {
+  background: var(--wait-pale);
+}
+
+.error {
+  background: #fdeaea;
+}
+
+.banner:empty,
+.error:empty {
+  display: none;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.1rem 0.65rem;
+  color: var(--good);
+  background: var(--good-pale);
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pill.wait {
+  color: var(--wait);
+  background: var(--wait-pale);
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #2c7a3f;
+}
+
+/* Buttons and links that look like one. Everything is big enough to tap. */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   justify-self: start;
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
   color: #fff;
-  background: #1f5fbf;
-  border: 1px solid #1f5fbf;
+  background: var(--blue);
+  border: 1px solid var(--blue);
   border-radius: 6px;
   font: inherit;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
-button.quiet {
-  color: #1f5fbf;
+button.quiet,
+.button.quiet {
+  color: var(--blue);
   background: #fff;
 }
 
@@ -103,82 +293,147 @@ button:disabled {
   cursor: default;
 }
 
-[role="status"]:empty,
-[role="alert"]:empty {
-  display: none;
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
 }
 
-[role="status"],
-[role="alert"],
-.info {
-  margin: 1rem 0 0;
-  padding: 0.75rem;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
+.links > a:not(.button) {
+  padding: 0.6rem 0;
 }
 
-form > [role="alert"],
-form > .actions {
-  margin: 0;
+.tabs {
+  display: flex;
+  gap: 0.5rem;
 }
 
-.info {
-  margin-bottom: 1rem;
-  background: #e8f0fb;
+.tabs a {
+  flex: 1;
+  padding: 0.4rem 0.25rem;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
 }
 
-.ok {
-  background: #e6f4ea;
+.tabs a[aria-current] {
+  color: #123f86;
+  background: var(--pale);
+  border-color: var(--blue);
 }
 
-.error {
-  background: #fdeaea;
+.tabs strong {
+  display: block;
+  font-size: 1.1rem;
 }
 
-.imports,
-.lines {
-  margin: 0;
+/* Lists. A line that is a link can be tapped anywhere. */
+.list {
   padding: 0;
   list-style: none;
 }
 
-.imports li,
-.lines li {
+.list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.list li,
+.what {
   display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem 0;
   overflow-wrap: anywhere;
 }
 
-.imports li + li,
-.lines li + li {
-  border-top: 1px solid #d9dde1;
+.list li:not(:has(> .line)) {
+  gap: 0.15rem;
+  padding: 0.6rem 0;
 }
 
-a {
-  color: #1f5fbf;
+.line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 0.75rem;
+  padding: 0.75rem 0;
+  color: inherit;
+  text-decoration: none;
 }
 
-.imports a {
+.line.numbered {
+  grid-template-columns: 1.6rem 1fr auto;
+}
+
+.line strong {
+  color: var(--blue);
   font-weight: 600;
 }
 
-.note {
-  margin: 0;
-  color: #57606a;
-  font-size: 0.9rem;
+.line:hover strong {
+  text-decoration: underline;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
+.number {
+  grid-row: 1 / 3;
+  align-self: start;
+  color: var(--soft);
 }
 
-/* Big enough to tap. */
-.actions a {
-  padding: 0.6rem 0;
+.what {
+  grid-column: -3;
+  font-size: 0.95rem;
+}
+
+.what:not(:has(> *)) {
+  color: var(--soft);
+}
+
+.go {
+  grid-column: -2;
+  grid-row: 1 / 3;
+  color: var(--soft);
+}
+
+/* Forms */
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+/* 16px keeps iPhones from zooming in when the field is tapped. */
+input,
+select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+
+input[type="radio"] {
+  flex: none;
+  width: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0.1rem 0 0;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+}
+
+.search {
+  grid-template-columns: 1fr auto;
+  align-items: end;
 }
 
 .choice {
@@ -187,14 +442,13 @@ a {
   gap: 0.75rem;
   padding: 0.75rem 0;
   font-weight: 400;
-  border-bottom: 1px solid #d9dde1;
+  border-bottom: 1px solid var(--line);
 }
 
 .choice > span {
   display: grid;
   flex: 1;
   gap: 0.25rem;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -202,30 +456,26 @@ a {
   font-weight: 400;
 }
 
+.base {
+  padding: 0.75rem;
+  background: var(--pale);
+  border-radius: 6px;
+}
+
 .house {
   display: grid;
   gap: 0.25rem;
-  padding: 0.75rem 0;
   overflow-wrap: anywhere;
 }
 
 fieldset.house {
-  border-top: 1px solid #d9dde1;
-}
-
-fieldset .house {
-  padding: 0;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .house a {
   justify-self: start;
   font-weight: 600;
-}
-
-.pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
 }
 
 .option {
@@ -236,105 +486,54 @@ fieldset .house {
   font-weight: 400;
 }
 
-.big {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-progress {
-  width: 100%;
-  height: 10px;
-  accent-color: #2c7a3f;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
-}
-
-.tiles div {
-  padding: 0.75rem;
-  background: #f0f2f4;
-  border-radius: 6px;
-}
-
-.tiles dt {
-  color: #57606a;
-  font-size: 0.9rem;
-}
-
-.tiles dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-.tiles dd.note {
-  font-weight: 400;
-}
-
+/* Tables */
 table {
   width: 100%;
-  margin-top: 0.75rem;
   border-collapse: collapse;
 }
 
 th,
 td {
-  padding: 0.5rem 0 0.5rem 0.75rem;
-  text-align: right;
+  padding: 0.5rem 0 0.5rem 0.5rem;
+  font-weight: 400;
+  text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid #d9dde1;
 }
 
-th:first-child {
+th:first-child,
+.choices .value {
   padding-left: 0;
-  text-align: left;
 }
 
 thead th {
-  color: #57606a;
+  color: var(--soft);
   font-size: 0.9rem;
-  font-weight: 400;
 }
 
-tbody th {
-  font-weight: 400;
-}
-
-tbody th .note {
+th > .soft,
+td > .soft,
+td span > .soft {
   display: block;
 }
 
-.values td {
-  text-align: left;
-  overflow-wrap: anywhere;
+tbody,
+.numbers tr + tr,
+.values tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.numbers td,
+.numbers thead th + th {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .values th {
-  width: 30%;
+  width: 34%;
 }
 
-.values .note {
-  display: block;
-}
-
-.missing {
-  color: #8a5a00;
-}
-
-.choices {
-  margin: 0;
-}
-
-.choices th,
-.choices td {
-  padding: 0.5rem 0 0.5rem 0.5rem;
-  text-align: left;
-  border: 0;
+.choices tbody:last-child {
+  border-bottom: 1px solid var(--line);
 }
 
 /* Small enough for the longest source name on a phone. */
@@ -343,25 +542,9 @@ tbody th .note {
   line-height: 1.6667;
 }
 
-.choices th:first-child,
-.choices .value {
-  padding-left: 0;
-}
-
-.choices td:nth-last-child(2) {
-  overflow-wrap: anywhere;
-}
-
-.choices td:last-child {
+.choices td:last-child,
+.choices .soft {
   white-space: nowrap;
-}
-
-.choices tbody {
-  border-top: 1px solid #d9dde1;
-}
-
-.choices tbody:last-child {
-  border-bottom: 1px solid #d9dde1;
 }
 
 .choices .pick {
@@ -375,17 +558,28 @@ tbody th .note {
   font-weight: 400;
 }
 
-.choices .note {
-  display: block;
-  white-space: nowrap;
-}
-
 summary {
-  color: #1f5fbf;
-  font-size: 0.9rem;
+  color: var(--blue);
   cursor: pointer;
 }
 
-tbody tr:last-child > * {
-  border-bottom: 0;
+section > details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+section > details > summary::before {
+  content: "+";
+  width: 1.2em;
+}
+
+section > details[open] > summary::before {
+  content: "–";
+}
+
+td details,
+td > a {
+  font-size: 0.9rem;
 }

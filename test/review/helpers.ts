@@ -1,7 +1,8 @@
 import { expect } from "vitest";
 import type { RawRow } from "@/lib/cleaning/types";
 import { type AnswerInput, saveAnswer } from "@/lib/review/answer";
-import { readQuestion } from "@/lib/review/question";
+import { readFixList, readQueue } from "@/lib/review/queue";
+import { readQuestion } from "@/lib/review/view";
 import { query } from "../importing/helpers";
 
 /** The same house from two sources that disagree on the price. */
@@ -51,4 +52,20 @@ export async function valueOf(address: string, field = "list_price") {
   );
   expect(rows).toHaveLength(1);
   return rows[0];
+}
+
+/** Another house. Its ARV keeps it from looking like the others. */
+export const PINE: RawRow = { address: "1 Pine St", arv_estimate: "310000" };
+/** One more source for the first house, with a third price. */
+export const PARTNER: RawRow = { source: "Partner Feed", list_price: "220000" };
+
+/** The list as people read it: "1 ✓ 12 Oak St: Price: $200,000" */
+export async function list(kind: "decisions" | "lookAlikes" = "decisions"): Promise<string[]> {
+  const lines = await readFixList((await readQueue())[kind]);
+  return lines.map(({ number, isDone, street, text, again }) => `${number}${isDone ? " ✓" : ""} ${street}: ${text}${again ? `. ${again}` : ""}`);
+}
+/** The only open question about a value, as its page tells it. */
+export async function story(): Promise<string> {
+  const { story, ask, comeback } = await open(await theQuestion("kind = 'value'"));
+  return [comeback && `${comeback.decided}. ${comeback.since}`, story, ask].filter(Boolean).join(" ");
 }

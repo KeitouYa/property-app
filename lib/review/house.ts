@@ -1,7 +1,7 @@
 import { getPool } from "../db";
 import type { Id } from "../importing/houses";
-import { HOUSE_FIELDS, type HouseField, type Value } from "../merging/house";
-import type { QuestionKind } from "./question";
+import { type FieldChoice, HOUSE_FIELDS, type HouseField, type Value } from "../merging/house";
+import { type HouseState, readStates } from "./state";
 
 /** A row of an uploaded file. */
 export interface FileRow {
@@ -14,10 +14,13 @@ export interface FileRow {
 export interface FieldDetails {
   field: HouseField;
   value: Value | null;
+  status: FieldChoice["status"];
   /** Why the house has this value, and who decided if a person did. */
   reason: string;
   /** null if a person typed it, or there is no value. */
   from: FileRow | null;
+  /** The question a person answered about it, so they can change that answer later. */
+  answered: Id | null;
   /** What other rows said, as it arrived, and why we didn't use it. */
   unused: (FileRow & { original: string | null; reason: string })[];
 }
@@ -46,11 +49,10 @@ export interface HistoryLine {
   rowNumber: number | null;
 }
 
-export interface HouseDetails {
+export interface HouseDetails extends HouseState {
   id: Id;
-  missing: boolean;
-  waiting: boolean;
-  questions: { id: Id; kind: QuestionKind; field: string | null; reason: string }[];
+  /** Open look-alike questions, with how many houses each one compares. */
+  lookAlikes: { id: Id; houses: number }[];
   values: FieldDetails[];
   listings: Listing[];
   history: HistoryLine[];
@@ -63,28 +65,29 @@ export const MAX_HISTORY = 300;
 export async function readHouse(id: Id): Promise<HouseDetails | { mergedInto: Id } | null> {
   const db = getPool();
   // Compared as text, so an id that isn't a number is simply not found.
-  const { rows: found } = await db.query<{ house_id: Id; missing: boolean; waiting: boolean }>(
-    `SELECT house_id, missing, waiting FROM house_readiness
-     WHERE house_id = coalesce(
+  const { rows: found } = await db.query<{ house_id: Id | null }>(
+    `SELECT coalesce(
        (SELECT house_id FROM house_rows WHERE house_id::text = $1 LIMIT 1),
-       (SELECT house_id FROM house_rows WHERE merged_from::text = $1 LIMIT 1))`,
+       (SELECT house_id FROM house_rows WHERE merged_from::text = $1 LIMIT 1)) AS house_id`,
     [id],
   );
-  if (!found[0]) return null;
-  const { house_id, missing, waiting } = found[0];
+  const { house_id } = found[0];
+  if (house_id === null) return null;
   if (house_id !== id) return { mergedInto: house_id };
 
-  const [questions, values, listings, history] = await Promise.all([
-    db.query<HouseDetails["questions"][number]>(
-      `SELECT q.id, q.kind, q.field, q.reason FROM questions q JOIN question_houses qh ON qh.question_id = q.id
-       WHERE qh.house_id = $1 AND q.status = 'open' ORDER BY q.kind = 'look-alike', q.id`,
+  const [states, lookAlikes, values, listings, history] = await Promise.all([
+    readStates([id]),
+    db.query<HouseDetails["lookAlikes"][number]>(
+      `SELECT q.id, (SELECT count(*)::int FROM question_houses WHERE question_id = q.id) AS houses
+       FROM questions q JOIN question_houses qh ON qh.question_id = q.id
+       WHERE qh.house_id = $1 AND q.status = 'open' AND q.kind = 'look-alike' ORDER BY q.id`,
       [id],
     ),
     readValues(id),
     readListings(id),
     readHistory(id),
   ]);
-  return { id, missing, waiting, questions: questions.rows, values, listings, history };
+  return { id, ...states.get(id)!, lookAlikes: lookAlikes.rows, values, listings, history };
 }
 
 const FILE_ROW = (row: string, file: string) =>
@@ -92,8 +95,12 @@ const FILE_ROW = (row: string, file: string) =>
 
 async function readValues(id: Id): Promise<FieldDetails[]> {
   const { rows } = await getPool().query<FieldDetails>(
-    `SELECT v.field, coalesce(v.entered_value, r.clean -> v.field) AS value, v.reason,
+    `SELECT v.field, v.status, coalesce(v.entered_value, r.clean -> v.field) AS value, v.reason,
        CASE WHEN r.clean ->> v.field IS NOT NULL THEN ${FILE_ROW("r", "i")} END AS "from",
+       (SELECT q.id::text FROM questions q JOIN question_houses qh ON qh.question_id = q.id
+        WHERE q.kind = 'value' AND q.field = v.field AND q.status = 'answered' AND qh.house_id IN (
+          SELECT coalesce(merged_from, house_id) FROM house_rows WHERE house_id = v.house_id)
+        ORDER BY q.answered_at DESC LIMIT 1) AS answered,
        coalesce((
          SELECT jsonb_agg(${FILE_ROW("o", "oi")} || jsonb_build_object('original', o.raw ->> v.field, 'reason', u.reason) ORDER BY o.id)
          FROM jsonb_each_text(v.unused) AS u (row_id, reason)

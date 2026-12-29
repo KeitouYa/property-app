@@ -6,7 +6,7 @@ import type { CleanRow } from "../cleaning/types";
 import { inTransaction } from "../db";
 import { ImportError } from "../import-error";
 import { groupRows } from "../merging/merge";
-import { saveReadiness } from "../reporting/readiness";
+import { countReady, saveReadiness } from "../reporting/readiness";
 import {
   type Change,
   createHouses,
@@ -84,6 +84,7 @@ async function save(
   }
 
   const before = await loadHouses(client);
+  const readyBefore = await countReady(client);
   const importId = await insertImport(client, { fileName, fileHash, columns, status: "done", rowCount: rows.length });
   const saved = await saveRows(client, importId, rows);
 
@@ -122,7 +123,7 @@ async function save(
   );
   const arrived = new Set(saved.map((row) => row.id));
   await saveChanges(client, importId, [
-    { actorType: "person", actor: uploadedBy, action: "import", reason: `Uploaded ${fileName}` },
+    { actorType: "person", actor: uploadedBy, action: "import", reason: `Uploaded ${fileName}`, oldValue: readyBefore },
     ...saved.flatMap(describeFindings),
     ...merges.filter((merge) => arrived.has(merge.rowId!)),
   ]);

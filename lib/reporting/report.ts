@@ -23,8 +23,10 @@ export interface Report extends ImportSummary {
   knownHouses: number;
   /** Rows without an address. They can't be matched to a house. */
   rowsLeftOut: number;
-  /** All our houses after the import before this one. */
+  /** All our houses just before this import. null if there were none, or if it is from before we saved this. */
   readyBefore: ReadyCount | null;
+  /** Houses that need a new decision, because this file has a value nobody had seen when they were decided. */
+  askedAgain: number;
   problems: Problem[];
   /** Worst first. */
   sources: SourceQuality[];
@@ -35,13 +37,14 @@ export async function readReport(id: Id): Promise<Report | null> {
   const [summary] = await readImports(id);
   if (!summary) return null;
 
-  const [totals, readyBefore, houses, sources] = await Promise.all([
+  const [totals, readyBefore, askedAgain, houses, sources] = await Promise.all([
     readTotals(id),
     readReadyBefore(id),
+    countAskedAgain(id),
     readHouses(id),
     readSources(id),
   ]);
-  return { ...summary, ...totals, readyBefore, problems: countProblems(houses), sources };
+  return { ...summary, ...totals, readyBefore, askedAgain, problems: countProblems(houses), sources };
 }
 
 async function readTotals(id: Id): Promise<Pick<Report, "newHouses" | "knownHouses" | "rowsLeftOut">> {
@@ -60,12 +63,25 @@ async function readTotals(id: Id): Promise<Pick<Report, "newHouses" | "knownHous
 }
 
 async function readReadyBefore(id: Id): Promise<ReadyCount | null> {
-  const { rows } = await getPool().query<ReadyCount>(
-    `SELECT ready_houses AS ready, total_houses AS total FROM imports
-     WHERE id < $1 AND status = 'done' AND ready_houses IS NOT NULL ORDER BY id DESC LIMIT 1`,
+  const { rows } = await getPool().query<{ before: ReadyCount | null }>(
+    "SELECT old_value AS before FROM changes WHERE import_id = $1 AND action = 'import'",
     [id],
   );
-  return rows[0] ?? null;
+  const before = rows[0]?.before;
+  return before && before.total > 0 ? before : null;
+}
+
+async function countAskedAgain(id: Id): Promise<number> {
+  const { rows } = await getPool().query<{ houses: number }>(
+    `SELECT count(DISTINCT qh.house_id)::int AS houses
+     FROM questions q JOIN question_houses qh ON qh.question_id = q.id JOIN imports i ON i.id = q.import_id
+     WHERE q.import_id = $1 AND q.status = 'open' AND q.kind = 'value' AND EXISTS (
+       SELECT FROM questions old JOIN question_houses oh ON oh.question_id = old.id
+       WHERE oh.house_id IN (SELECT coalesce(merged_from, house_id) FROM house_rows WHERE house_id = qh.house_id) AND old.field = q.field AND old.status = 'answered' AND old.answered_at < i.imported_at
+     )`,
+    [id],
+  );
+  return rows[0].houses;
 }
 
 async function readHouses(id: Id): Promise<HouseInFile[]> {

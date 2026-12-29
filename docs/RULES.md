@@ -124,6 +124,7 @@ The site first says how many answers will no longer count. They stay in the hist
 ## The report
 
 - **Ready to use:** a house with nothing missing and nothing waiting for a person. Look-alikes are counted separately and don't affect it. If no file has a column, such as baths, that value is missing.
+- **Ready before and after a file:** all our houses, counted just before and right after the import. What people decide between two files counts as before the second one.
 - **Problems before and after** are both counted in houses. Before is when the file arrived, and after is now. Houses a person merged count as one in after, and a value a person left empty is still a problem.
 - **Source quality:** the share of a source's rows with a missing or clearly wrong value. Formatting we fixed and days listed don't count. It's shown next to the source's last file, without a verdict.
 

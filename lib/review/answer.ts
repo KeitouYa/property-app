@@ -51,7 +51,8 @@ export interface AnswerRequest {
 }
 
 export type AnswerResult =
-  | { status: "saved" }
+  /** `id` is another question if the ARV turned out to be the wrong one. */
+  | { status: "saved"; id: Id }
   /** Somebody else was first. */
   | { status: "answered"; by: string; text: string }
   | { status: "changed"; message: string }
@@ -124,7 +125,7 @@ async function answerValue(client: PoolClient, question: SavedQuestion, request:
     because: "",
     answered: { questionId, field },
   });
-  return { status: "saved" };
+  return { status: "saved", id: questionId };
 }
 
 async function answerHouses(client: PoolClient, question: SavedQuestion, request: AnswerRequest): Promise<AnswerResult> {
@@ -170,7 +171,7 @@ async function answerHouses(client: PoolClient, question: SavedQuestion, request
     because: "",
     answered: { questionId: question.id },
   });
-  return { status: "saved" };
+  return { status: "saved", id: question.id };
 }
 
 /** Only moves links. The rows themselves never change, so a merge can be taken apart again. */

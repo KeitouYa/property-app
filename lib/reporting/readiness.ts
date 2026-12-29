@@ -9,6 +9,8 @@ export interface ReadyCount {
 /** All our houses as they are now. db/schema.sql defines what "ready to use" means. */
 export interface Readiness extends ReadyCount {
   waiting: number;
+  /** Open questions about the houses in `waiting`. One house can have two. */
+  decisions: number;
   missing: number;
   /** Counted in both `waiting` and `missing`. */
   both: number;
@@ -24,10 +26,18 @@ export async function readReadiness(): Promise<Readiness> {
        (count(*) FILTER (WHERE waiting))::int AS waiting,
        (count(*) FILTER (WHERE missing))::int AS missing,
        (count(*) FILTER (WHERE missing AND waiting))::int AS both,
+       (SELECT count(*)::int FROM questions WHERE kind <> 'look-alike' AND status = 'open') AS decisions,
        (SELECT count(*)::int FROM questions WHERE kind = 'look-alike' AND status = 'open') AS "lookAlikeSets",
        (SELECT count(DISTINCT qh.house_id)::int FROM question_houses qh JOIN questions q ON q.id = qh.question_id
         WHERE q.kind = 'look-alike' AND q.status = 'open') AS "lookAlikeHouses"
      FROM house_readiness`,
+  );
+  return rows[0];
+}
+
+export async function countReady(client: PoolClient): Promise<ReadyCount> {
+  const { rows } = await client.query<ReadyCount>(
+    `SELECT (count(*) FILTER (WHERE NOT missing AND NOT waiting))::int AS ready, count(*)::int AS total FROM house_readiness`,
   );
   return rows[0];
 }

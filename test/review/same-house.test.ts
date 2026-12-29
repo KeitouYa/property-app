@@ -20,7 +20,7 @@ describe("look-alikes", () => {
   });
 
   test("that are the same house are merged under the address that was kept", async () => {
-    expect(await sameHouse(await theQuestion(), "12 Oak St", ["186 Pine Ln"])).toEqual({ status: "saved" });
+    expect(await sameHouse(await theQuestion(), "12 Oak St", ["186 Pine Ln"])).toMatchObject({ status: "saved" });
     expect(await houses()).toBe(2);
     expect(await valueOf("186 Pine Ln", "address")).toEqual({ status: "agreed", value: "12 Oak St" });
     expect(await valueOf("186 Pine Ln", "beds")).toEqual({ status: "filled", value: 3 });

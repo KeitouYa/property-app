@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { formatCount } from "@/app/format";
+import { Frame } from "@/app/frame";
+import { describeMissing, ReadyPill } from "@/app/house-status";
+import { LocalTime } from "@/app/local-time";
 import { fieldLabel } from "@/lib/cleaning/text";
 import { type HouseDetails, readHouse } from "@/lib/review/house";
 import { formatPlace } from "@/lib/review/text";
-import { HouseHistory, HouseListings, HouseValues } from "../house-details";
+import { describeRow, HouseHistory, HouseListings, HouseValues } from "./details";
 
 // Read the database on every request, never at build time.
 export const dynamic = "force-dynamic";
@@ -12,37 +16,62 @@ export default async function HousePage({ params }: { params: Promise<{ id: stri
   const house = await readHouse((await params).id);
   if (!house) notFound();
   if ("mergedInto" in house) redirect(`/houses/${house.mergedInto}`);
+  const [onlyRow, ...otherRows] = house.listings;
 
   return (
-    <main>
-      <Link href="/houses">All houses</Link>
+    <Frame current="houses">
+      <Link href="/houses" className="back">
+        ‹ All houses
+      </Link>
       <h1>{formatPlace(Object.fromEntries(house.values.map(({ field, value }) => [field, value])))}</h1>
-      <Status house={house} />
+      <p>
+        <ReadyPill state={house} />
+      </p>
+      {otherRows.length === 0 && <p className="soft">Everything here comes from one row: {describeRow(onlyRow)}.</p>}
+      <Problems house={house} />
+      <LookAlikes house={house} />
       <HouseValues house={house} />
-      <HouseListings house={house} />
-      <HouseHistory house={house} />
-    </main>
+      <section>
+        <HouseListings house={house} />
+        <HouseHistory house={house} />
+      </section>
+    </Frame>
   );
 }
 
-function Status({ house }: { house: HouseDetails }) {
-  const { missing, waiting, questions, values } = house;
-  const asked = new Set(questions.map((question) => question.field));
-  const empty = values.filter(({ field, value }) => value === null && field !== "unit" && !asked.has(field));
+function Problems({ house: { waiting, missing } }: { house: HouseDetails }) {
+  if (waiting.length + missing.length === 0) return null;
+  return (
+    <section className="problems">
+      <h2>Problems</h2>
+      {waiting.map(({ id, field, text, comeback }) => (
+        <div key={id}>
+          <p className="big">{text}</p>
+          {comeback && (
+            <p>
+              This was decided before. {comeback.decided} on <LocalTime at={comeback.at} />. {comeback.since}
+            </p>
+          )}
+          <Link href={`/review/${id}`} className="button">
+            {field ? `Decide on the ${fieldLabel(field)}` : "Decide if it's the same house"}
+          </Link>
+        </div>
+      ))}
+      {missing.length > 0 && <p>{describeMissing(missing)}</p>}
+    </section>
+  );
+}
+
+function LookAlikes({ house: { lookAlikes } }: { house: HouseDetails }) {
+  if (lookAlikes.length === 0) return null;
   return (
     <section>
-      <h2>{missing || waiting ? "Not ready to use" : "Ready to use"}</h2>
-      {missing && <p>Missing: {empty.map(({ field }) => fieldLabel(field)).join(", ")}.</p>}
-      <ul className="lines">
-        {questions.map(({ id, kind, field, reason }) => (
-          <li key={id}>
-            <Link href={`/review/${id}`}>
-              {kind === "value" ? `Decide on the ${fieldLabel(field!)}` : "Decide if this is the same house as another one"}
-            </Link>
-            <span className="note">{reason}</span>
-          </li>
-        ))}
-      </ul>
+      {lookAlikes.map(({ id, houses }) => (
+        <p key={id}>
+          Looks like {houses === 2 ? "another house" : `${formatCount(houses - 1, "other house")}`} with the same details.{" "}
+          <Link href={`/review/${id}`}>Compare them</Link>
+        </p>
+      ))}
     </section>
   );
 }

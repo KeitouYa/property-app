@@ -28,7 +28,11 @@ export interface Problem {
   before: number;
   after: number;
   outcome: string;
+  group: ProblemGroup;
 }
+
+/** What a person has to do about it now. "missing" can't be fixed here, and "marked" was kept as it is. */
+export type ProblemGroup = "waiting" | "missing" | "done" | "marked";
 
 /** What happens to a problem. The report lists them in this order. */
 const KINDS = ["merged", "fixed", "inferred", "info", "person", "marked"] as const;
@@ -58,7 +62,14 @@ export function countProblems(houses: HouseInFile[]): Problem[] {
       before,
       after: open.size,
       outcome: describe(kind, before, open.size, asked.size),
+      group: groupOf(kind, open.size, asked.size),
     }));
+}
+
+function groupOf(kind: Kind, after: number, asked: number): ProblemGroup {
+  if (kind === "marked") return "marked";
+  if (after === 0) return "done";
+  return asked > 0 ? "waiting" : "missing";
 }
 
 /** Each problem once, however many rows have it. */

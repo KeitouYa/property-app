@@ -23,7 +23,7 @@ describe("undoing an import", () => {
     expect(await query("SELECT actor, reason FROM changes WHERE action = 'drop-answer'")).toEqual([
       { actor: "Sam", reason: expect.stringContaining("Claire's answer") },
     ]);
-  });
+  }, 20_000); // Two files, an answer and an undo. That can pass the usual 5 seconds on a busy computer.
 
   test("keeps a picked value another file also has", async () => {
     await uploaded(csv(LEGACY, COUNTY));

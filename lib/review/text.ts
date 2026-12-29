@@ -18,7 +18,7 @@ export function describeField(field: string, value: Value | null): string {
   if (field === "unit") return value === null ? "no unit" : `unit ${value}`;
   const label = fieldLabel(field);
   if (value === null) return `${label} missing`;
-  if (field === "beds" || field === "baths") return `${value} ${label}`;
+  if (field === "beds" || field === "baths") return `${value} ${value === 1 ? label.slice(0, -1) : label}`;
   if (field === "sqft") return formatValue(field, value);
   return field === "lot_sqft" ? `lot ${formatValue(field, value)}` : `${label} ${formatValue(field, value)}`;
 }
@@ -29,17 +29,25 @@ export function fieldName(field: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+type Place = Partial<Record<HouseField, Value | null>>;
+
 /** "12 Oak St Unit A, Dallas TX 75236", without the parts we don't have. */
-export function formatPlace(values: Partial<Record<HouseField, Value | null>>): string {
-  const { address, unit, city, state, zip } = values;
-  const street = [address, unit && `Unit ${unit}`].filter(Boolean).join(" ");
-  return [street || "No address", [city, state, zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+export function formatPlace(values: Place): string {
+  return [streetOf(values), townOf(values)].filter(Boolean).join(", ");
 }
 
-export function formatAddress({ fields }: House): string {
-  const { address, unit, city, state, zip } = fields;
-  return formatPlace({ address: address.value, unit: unit.value, city: city.value, state: state.value, zip: zip.value });
+const streetOf = ({ address, unit }: Place) => [address, unit && `Unit ${unit}`].filter(Boolean).join(" ") || "No address";
+const townOf = ({ city, state, zip }: Place) => [city, state, zip].filter(Boolean).join(" ");
+
+function placeOf({ fields: { address, unit, city, state, zip } }: House): Place {
+  return { address: address.value, unit: unit.value, city: city.value, state: state.value, zip: zip.value };
 }
+
+export const formatAddress = (house: House) => formatPlace(placeOf(house));
+/** "12 Oak St Unit A" */
+export const formatStreet = (house: House) => streetOf(placeOf(house));
+/** "Dallas TX 75236" */
+export const formatTown = (house: House) => townOf(placeOf(house));
 
 /** What happened, to read after a name: "changed the price from $200,000 to $210,000" */
 export function describeChange({ action, field, oldValue, newValue }: Pick<HistoryLine, "action" | "field" | "oldValue" | "newValue">): string {

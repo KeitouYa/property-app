@@ -44,7 +44,7 @@ describe("prices that disagree", () => {
   test("are the same before and after until somebody decides", () => {
     const waiting = () => house({ openQuestions: [question], questionsFromFile: [question] });
     expect(countProblems([waiting(), waiting(), waiting()])).toEqual([
-      { label: "Price: rows disagree", before: 3, after: 3, outcome: "Waiting for a person" },
+      { label: "Price: rows disagree", before: 3, after: 3, outcome: "Waiting for a person", group: "waiting" },
     ]);
   });
 
@@ -93,6 +93,27 @@ test("a house with one missing and one wrong sqft is only open as wrong", () => 
 test("a problem that is only marked stays the same, because nobody has to act on it", () => {
   const days = found("days-listed-conflict", "flag", "days_listed", false);
   expect(countProblems([house({ findings: [days] })])).toEqual([
-    { label: "Days listed doesn't fit the date", before: 1, after: 1, outcome: "Kept and marked" },
+    { label: "Days listed doesn't fit the date", before: 1, after: 1, outcome: "Kept and marked", group: "marked" },
   ]);
+});
+
+test("says what a person has to do about each problem", () => {
+  const open = [{ rule: "outside-limit", field: "list_price" }];
+  const findings = [
+    found("value-missing", "flag", "zip"),
+    found("value-missing", "flag", "beds"),
+    found("outside-limit", "person", "list_price"),
+    found("days-listed-conflict", "flag", "days_listed", false),
+    found("city-format", "fix", "city", false),
+  ];
+  const groups = (...houses: HouseInFile[]) => Object.fromEntries(countProblems(houses).map((p) => [p.label, p.group]));
+  expect(groups(house({ findings, emptyFields: ["zip", "list_price"], openQuestions: open }))).toEqual({
+    "ZIP missing": "missing", // no other row has it
+    "Beds missing": "done", // another row has it
+    "Price clearly wrong": "waiting",
+    "Days listed doesn't fit the date": "marked",
+    "City name": "done",
+  });
+  // Someone left the price empty, so nobody can do anything here any more.
+  expect(groups(house({ findings, emptyFields: ["zip", "list_price"] }))).toMatchObject({ "Price clearly wrong": "missing" });
 });

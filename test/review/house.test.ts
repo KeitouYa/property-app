@@ -3,11 +3,10 @@ import { getPool } from "@/lib/db";
 import { undoImport } from "@/lib/importing/undo";
 import { type HouseDetails, readHouse } from "@/lib/review/house";
 import { readHouseList } from "@/lib/review/house-list";
-import { nextPage, readQueue } from "@/lib/review/queue";
 import { formatPlace } from "@/lib/review/text";
 import { csv, emptyTables, query, uploaded } from "../importing/helpers";
 import { createTestTables } from "../test-db";
-import { answer, COUNTY, LEGACY, open, pick, sameHouse, theQuestion, type } from "./helpers";
+import { answer, COUNTY, EMPTY, LEGACY, pick, sameHouse, theQuestion, type } from "./helpers";
 
 beforeAll(createTestTables);
 beforeEach(emptyTables);
@@ -27,8 +26,8 @@ describe("where a value came from", () => {
     await uploaded(csv(LEGACY, { ...COUNTY, list_price: "$210,000" }), "homes.csv");
     await answer(await theQuestion(), pick(210000));
     expect(valueIn(await theHouse(), "list_price")).toEqual({
-      field: "list_price", value: 210000, reason: "Chosen by Claire",
-      from: { source: "county_records", fileName: "homes.csv", rowNumber: 3 },
+      field: "list_price", status: "person", value: 210000, reason: "Chosen by Claire",
+      from: { source: "county_records", fileName: "homes.csv", rowNumber: 3 }, answered: expect.any(String),
       unused: [{ source: "LEGACY", fileName: "homes.csv", rowNumber: 2, original: "200000", reason: "Claire decided against it" }],
     });
   });
@@ -39,6 +38,19 @@ describe("where a value came from", () => {
     expect(valueIn(await theHouse(), "list_price")).toMatchObject({
       value: 210000, from: null, reason: "Typed by Claire", unused: [{ original: "12", reason: expect.stringContaining("limits") }],
     });
+  });
+
+  test("an answer can be changed later, also after a new file started a new list", async () => {
+    await uploaded(csv({ list_price: "12" }));
+    const id = await theQuestion();
+    expect(valueIn(await theHouse(), "list_price")).toMatchObject({ answered: null });
+    await answer(id, EMPTY);
+    await uploaded(csv({ address: "1 Pine St", arv_estimate: "310000" }));
+    const { answered, status } = valueIn(await theHouse(), "list_price")!;
+    expect([answered, status]).toEqual([id, "empty"]);
+    await answer(answered!, type("210000"));
+    expect(valueIn(await theHouse(), "list_price")).toMatchObject({ value: 210000, answered: id });
+    expect(valueIn(await theHouse(), "beds")).toMatchObject({ answered: null });
   });
 
   test("a filled ZIP shows the other row", async () => {
@@ -95,19 +107,6 @@ describe("the list of houses", () => {
     expect(await list("all", "75201")).toHaveLength(1);
     // These mean something in a database search, but not here.
     expect(await list("all", "%")).toEqual([]);
-  });
-});
-
-describe("the order of the questions", () => {
-  test("something to pick first, then something to type, and look-alikes last", async () => {
-    await uploaded(csv({ address: "1 Pine St", list_price: "12", arv_estimate: "310000" }, LEGACY, COUNTY, { address: "99 Elm St" }));
-    const { waiting, lookAlikes } = await readQueue();
-    const titles = await Promise.all([...waiting, ...lookAlikes].map(async (id) => [(await open(id)).rule, (await open(id)).kind]));
-    expect(titles).toEqual([["rows-disagree", "value"], ["outside-limit", "value"], [null, "look-alike"]]);
-    expect(nextPage(waiting, waiting[0])).toBe(`/review/${waiting[1]}`);
-    expect(nextPage(waiting, waiting[1])).toBe("/review/done");
-    // After an answered question, start again with the first one that is open.
-    expect(nextPage(waiting, "999")).toBe(`/review/${waiting[0]}`);
   });
 });
 

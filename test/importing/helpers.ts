@@ -3,10 +3,11 @@ import { getPool } from "@/lib/db";
 import { importFile } from "@/lib/importing/import-file";
 import { goodRow, IMPORT_DATE } from "../cleaning/helpers";
 
-/** A CSV file with one good row per change. */
+/** A CSV file with one good row per change. A change can also add a column. */
 export function csv(...changes: RawRow[]): Uint8Array {
-  const rows = changes.map((change) => Object.values({ ...goodRow, ...change }).map((value) => `"${value}"`).join(","));
-  return new TextEncoder().encode([Object.keys(goodRow).join(","), ...rows].join("\n"));
+  const columns = Object.keys(Object.assign({}, goodRow, ...changes));
+  const rows = changes.map((change) => columns.map((column) => `"${{ ...goodRow, ...change }[column] ?? ""}"`).join(","));
+  return new TextEncoder().encode([columns.join(","), ...rows].join("\n"));
 }
 
 export const upload = (bytes: Uint8Array, fileName = "test.csv") =>

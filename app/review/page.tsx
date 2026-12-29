@@ -1,10 +1,9 @@
-import { redirect } from "next/navigation";
-import { readQueue } from "@/lib/review/queue";
+import { FixList } from "./fix-list";
 
+// Read the database on every request, never at build time.
 export const dynamic = "force-dynamic";
 
-/** Opens the first question that keeps a house from being ready. */
-export default async function Review() {
-  const { waiting } = await readQueue();
-  redirect(waiting[0] ? `/review/${waiting[0]}` : "/review/done");
+/** Decisions that keep a house from being ready. */
+export default async function Review({ searchParams }: { searchParams: Promise<{ skipped?: string }> }) {
+  return <FixList kind="decisions" skipped={(await searchParams).skipped} />;
 }

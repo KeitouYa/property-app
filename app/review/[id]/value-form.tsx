@@ -1,22 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { NameInput } from "@/app/name-input";
 import { LIMITS } from "@/lib/cleaning/rules";
 import { fieldLabel } from "@/lib/cleaning/text";
+import { PLACE_FIELDS } from "@/lib/merging/house";
 import type { AnswerInput } from "@/lib/review/answer";
-import type { Choice, QuestionView } from "@/lib/review/question";
+import type { Choice } from "@/lib/review/question";
 import { fieldName, formatValue } from "@/lib/review/text";
+import { type FormProps, SaveRow } from "./save-row";
 import { useAnswer } from "./use-answer";
 
 /** Picks one of the values, types another one, or leaves it empty. */
-export function ValueForm({ question, next }: { question: QuestionView; next: string }) {
+export function ValueForm({ question, leave, isChange }: FormProps) {
   const { choices, wrong, rule } = question;
   const field = question.field!;
   const label = fieldLabel(field);
+  const isText = PLACE_FIELDS.includes(field) || field === "property_type";
   const isAboutArv = rule === "price-vs-arv";
-  const { name, busy, error, setError, isWarned, send, clear } = useAnswer(question, next);
+  const { name, busy, error, setError, isWarned, send, clear } = useAnswer(question);
   const [picked, setPicked] = useState("");
   const [typed, setTyped] = useState("");
   const [arv, setArv] = useState("");
@@ -46,6 +48,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
   const text = (value: string, content: string, change: (text: string) => void) => ({
     value: content,
     maxLength: 200,
+    inputMode: isText ? undefined : ("decimal" as const),
     "aria-describedby": "error",
     onChange: (event: { target: { value: string } }) => {
       change(event.target.value);
@@ -63,7 +66,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
               <tr>
                 <th scope="col">{fieldName(field)}</th>
                 <th scope="col">Source</th>
-                <th scope="col">Listed</th>
+                <th scope="col">Listing date</th>
               </tr>
             </thead>
             {choices.map((choice, i) => (
@@ -78,7 +81,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
                           <span>
                             {isAboutArv && "The price is right: "}
                             <strong>{formatValue(field, choice.value)}</strong>
-                            {choice.inUse && choices.length > 1 && <span className="note">In use now</span>}
+                            {choice.inUse && choices.length > 1 && <span className="soft">In use now</span>}
                           </span>
                         </label>
                       </td>
@@ -94,7 +97,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
                 <tr>
                   <td className="value">
                     &quot;{row.original}&quot;
-                    <span className="note">Can&apos;t be used</span>
+                    <span className="soft">Can&apos;t be used</span>
                   </td>
                   <td>{row.source ?? "No source"}</td>
                   <td>{row.listedDate ?? "No date"}</td>
@@ -106,9 +109,9 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
         <div className="choice">
           <input {...radio("type")} id="type" />
           <span>
-            <label htmlFor="type">{choices.length > 0 ? `Type another ${label}` : `Type the ${label}`}</label>
+            <label htmlFor="type">{choices.length > 0 ? `Type another ${label}` : `Type the real ${label}`}</label>
             <input {...text("type", typed, setTyped)} aria-label={`The right ${label}`} />
-            <span className="note">{describeLimits(field)}</span>
+            <span className="soft">{describeLimits(field)}</span>
           </span>
         </div>
         {isAboutArv && (
@@ -124,7 +127,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
           <input {...radio("empty")} />
           <span>
             {field === "unit" ? "The house has no unit" : "I don't know, leave it empty"}
-            {field !== "unit" && <span className="note">The house goes on the list of missing information</span>}
+            {field !== "unit" && <span className="soft">The house stays not ready. If a later file has the {label}, we ask again</span>}
           </span>
         </label>
       </fieldset>
@@ -132,10 +135,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
       <p id="error" role="alert" className="error">
         {error}
       </p>
-      <p className="actions">
-        <button disabled={busy}>{busy ? "Saving…" : isWarned ? "Save anyway" : "Save and next"}</button>
-        <Link href={next}>Skip</Link>
-      </p>
+      <SaveRow busy={busy} leave={leave} isChange={isChange} label={isWarned ? "Save anyway" : "Save"} />
     </form>
   );
 }

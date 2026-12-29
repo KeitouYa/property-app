@@ -6,6 +6,7 @@ import { undoImport } from "@/lib/importing/undo";
 import { readReadiness } from "@/lib/reporting/readiness";
 import { readReport, type Report } from "@/lib/reporting/report";
 import { csv, emptyTables, query, upload, uploaded } from "../importing/helpers";
+import { answer, pick, sameHouse, theQuestion, type } from "../review/helpers";
 import { createTestTables } from "../test-db";
 
 const messyFile = readFileSync("data/messy-properties.csv");
@@ -28,7 +29,7 @@ test("the messy file's report matches the counts worked out separately in Python
 
   expect(result).toMatchObject({
     fileName: "messy-properties.csv", uploadedBy: "Claire", rows: 187, newHouses: 120, knownHouses: 0, rowsLeftOut: 0,
-    readyAfter: { ready: 68, total: 120 }, readyBefore: null,
+    readyAfter: { ready: 68, total: 120 }, readyBefore: null, askedAgain: 0,
   });
   expect(problems(result)).toEqual([
     "Same house more than once: 30 -> 0",
@@ -60,7 +61,7 @@ describe("houses ready to use", () => {
   test("in the messy file", async () => {
     await uploaded(messyFile);
     expect(await readReadiness()).toEqual({
-      total: 120, ready: 68, waiting: 13, missing: 42, both: 3, lookAlikeSets: 29, lookAlikeHouses: 119,
+      total: 120, ready: 68, waiting: 13, decisions: 13, missing: 42, both: 3, lookAlikeSets: 29, lookAlikeHouses: 119,
     });
   });
 
@@ -96,12 +97,30 @@ describe("houses ready to use", () => {
     expect(await readReadiness()).toMatchObject({ total: 0, ready: 0, waiting: 0, missing: 0, both: 0 });
   });
 
-  test("is saved after each import, and compared with the last import that wasn't undone", async () => {
-    await uploaded(csv({}, { address: "1 Pine St", arv_estimate: "310000", beds: "" }));
+  test("is saved right before and after each import, also when an import before it was undone", async () => {
+    const first = await uploaded(csv({}, { address: "1 Pine St", arv_estimate: "310000", beds: "" }));
+    expect(await report(first)).toMatchObject({ readyBefore: null, readyAfter: { ready: 1, total: 2 } });
     const bad = await uploaded(csv({ address: "2 Pine St", arv_estimate: "320000", beds: "", baths: "" }));
     await undoImport(bad, "Claire");
     const third = await report(await uploaded(csv({ address: "1 Pine St", arv_estimate: "310000" })));
     expect(third).toMatchObject({ readyBefore: { ready: 1, total: 2 }, readyAfter: { ready: 2, total: 2 } });
+  });
+
+  test("counts what people decided between two files as before the second one", async () => {
+    await uploaded(csv({}, { address: "1 Pine St", arv_estimate: "310000", list_price: "12" }));
+    await answer(await theQuestion(), type("200000"));
+    const second = await report(await uploaded(csv({ address: "2 Pine St", arv_estimate: "320000", beds: "" })));
+    expect(second).toMatchObject({ readyBefore: { ready: 2, total: 2 }, readyAfter: { ready: 2, total: 3 } });
+  });
+
+  test("isn't known for an import from before it was saved", async () => {
+    await uploaded(csv({}));
+    const second = await uploaded(csv({ address: "1 Pine St", beds: "" }));
+    // What such an import looks like. Tests may switch off the rule that history never changes.
+    await query("ALTER TABLE changes DISABLE TRIGGER keep_changes");
+    await query("UPDATE changes SET old_value = NULL WHERE action = 'import'");
+    await query("ALTER TABLE changes ENABLE TRIGGER keep_changes");
+    expect(await report(second)).toMatchObject({ readyBefore: null, readyAfter: { ready: 1, total: 2 } });
   });
 
   test("the schema fills in the number for the last import from before it was saved", async () => {
@@ -123,6 +142,38 @@ describe("houses ready to use", () => {
 });
 
 describe("a second file", () => {
+  test("shows new houses, the ones we had, rows left out and the houses that were already decided", async () => {
+    await uploaded(csv({ list_price: "12" }, { address: "1 Pine St", arv_estimate: "310000" }));
+    await answer(await theQuestion("kind = 'value'"), type("200000"));
+    const id = await uploaded(csv(
+      { source: "Partner Feed", list_price: "210000" },
+      { address: "1 Pine St", arv_estimate: "310000" },
+      { address: "2 Pine St", arv_estimate: "320000" },
+      { address: "" },
+    ));
+    expect(await report(id)).toMatchObject({
+      rows: 4, newHouses: 1, knownHouses: 2, rowsLeftOut: 1, askedAgain: 1,
+      readyBefore: { ready: 2, total: 2 }, readyAfter: { ready: 2, total: 3 },
+    });
+    // Nobody is asked any more, so there is nothing left to say about it.
+    await answer(await theQuestion("kind = 'value'"), pick(210000));
+    expect(await report(id)).toMatchObject({ askedAgain: 0, readyAfter: { ready: 2, total: 3 } });
+  });
+
+  test("a decision about a house that was merged into another one counts too", async () => {
+    await uploaded(csv({}, { address: "99 Elm St", list_price: "12" }));
+    await answer(await theQuestion("kind = 'value'"), type("200000"));
+    await sameHouse(await theQuestion("kind = 'look-alike'"), "12 Oak St", ["99 Elm St"]);
+    const id = await uploaded(csv({ source: "Partner Feed", list_price: "210000" }));
+    expect(await report(id)).toMatchObject({ waiting: 1, askedAgain: 1 });
+  });
+
+  test("a price nobody decided on before is asked, but not asked again", async () => {
+    await uploaded(csv({}));
+    const id = await uploaded(csv({ source: "Partner Feed", list_price: "210000" }));
+    expect(await report(id)).toMatchObject({ waiting: 1, askedAgain: 0 });
+  });
+
   test("shows each source's last file next to the new one", async () => {
     await uploaded(csv({ source: "LEGACY", zip: "" }, { source: "LEGACY", address: "99 Elm St" }, { source: "Partner Feed" }));
     // A file without LEGACY in between: its last file is still the first one.
