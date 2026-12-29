@@ -13,6 +13,12 @@ export function ReadinessSummary({ readiness, children }: { readiness: Readiness
       <progress value={ready} max={Math.max(total, 1)} aria-label="Houses ready to use" />
       <p className="note">
         Nothing missing and nothing waiting for a person. <Link href="/houses">See all houses</Link>
+        {total > 0 && (
+          <>
+            {" or "}
+            <a href="/api/export">download them for Excel</a>
+          </>
+        )}
       </p>
       {children}
       <dl className="tiles">

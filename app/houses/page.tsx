@@ -23,6 +23,9 @@ export default async function Houses({ searchParams }: { searchParams: Promise<R
     <main>
       <Link href="/">Home</Link>
       <h1>Houses</h1>
+      <p className="note">
+        <a href="/api/export">Download all houses for Excel</a>. Values that are waiting for a person are left empty.
+      </p>
       <section>
         <form>
           <label>

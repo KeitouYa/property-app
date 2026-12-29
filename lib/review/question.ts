@@ -92,7 +92,7 @@ export function versionOf({ status, answeredAt }: SavedQuestion): string {
   return status === "answered" ? answeredAt!.toISOString() : status;
 }
 
-export const ruleOf = ({ kind, about }: SavedQuestion) => (kind === "value" ? about.split("|")[3] : null);
+export const ruleOf = ({ kind, about }: Pick<SavedQuestion, "kind" | "about">) => (kind === "value" ? about.split("|")[3] : null);
 
 /** Which houses a person merged into which, as from -> to. */
 export type Merges = Map<Id, Id>;
@@ -204,7 +204,7 @@ export function describeMerge(
 
 const originOf = ({ values }: SavedRow): Origin => ({ source: values.source, listedDate: values.listed_date });
 
-function describeChoice(house: House, field: HouseField, value: Value): Choice {
+export function describeChoice(house: House, field: HouseField, value: Value): Choice {
   const { values, hint, answer, value: now } = house.fields[field];
   const found = values.filter((v) => isSame(v.value, value) && v.state !== "other-address");
   const newest = found.filter((v) => v.state !== "older");

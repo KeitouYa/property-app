@@ -127,6 +127,18 @@ The site first says how many answers will no longer count. They stay in the hist
 - **Problems before and after** are both counted in houses. Before is when the file arrived, and after is now. Houses a person merged count as one in after, and a value a person left empty is still a problem.
 - **Source quality:** the share of a source's rows with a missing or clearly wrong value. Formatting we fixed and days listed don't count. It's shown next to the source's last file, without a verdict.
 
+## The export
+
+Every house is one row in a CSV file.
+
+- **`readiness`:** ready to use, waiting for a person, missing information, or both of the last two.
+- **`still_open`:** what a person has to decide, with the possible values and their sources, and what is missing.
+- **A value that is waiting for a person is left empty,** even when the house still shows the one from before. If a price doesn't fit the ARV, both are empty. If one address has two ZIPs, the ZIP is empty.
+- **`look_alikes`:** the houses it could be the same as. They don't affect `readiness`.
+- **`listings`:** the source, status and date of each listing, newest first. **`details`** links to the house page, which shows where each value came from.
+- **Text can't run as a formula.** If it starts like one, with `=`, `+`, `-` or `@`, it gets a `'` in front.
+- **Excel guesses types in CSV files,** so it shows a ZIP like 02134 as 2134. The file itself has all 5 digits.
+
 ## Not checked
 
 Lot size, ARV, repair, rent and days listed have no limits.

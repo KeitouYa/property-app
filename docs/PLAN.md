@@ -43,9 +43,8 @@ Approve, reject or edit an item. Each house shows where its values came from and
 - **Could go wrong:** a later import silently overwrites a person's decision; two people decide the same item.
 
 ### 7. Export
-Download the clean data as CSV, with unresolved values clearly marked.
-- **Needs:** O9
-- **Check:** row count matches the database, and a flagged house shows its flag in the file.
+Download all houses as a CSV file for Excel. Each one says if it's ready, what is still open, and which houses look like it. A value that is waiting for a person is left empty, with the possible values next to it.
+- **Check:** the counts in the file match the home page, and every empty value is explained. Open a file with formulas in Excel and see that none of them runs.
 - **Could go wrong:** analysts treat unresolved values as trusted; spreadsheet formulas hidden in imported text.
 
 ### 8. Second file and submission
@@ -58,6 +57,4 @@ Tests run on Postgres in Docker on the laptop, and on a Postgres service inside 
 
 ## Open decisions
 
-| # | Question | Needed by |
-| --- | --- | --- |
-| O9 | Whether the export includes houses with unresolved items (marked), or leaves them out. | Step 7 |
+None left. The last one was settled on 2026-12-29: the export has every house, and marks the ones with open problems.

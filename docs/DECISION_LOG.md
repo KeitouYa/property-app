@@ -40,6 +40,7 @@ A manager at a property company imports the files and checks the problems, and a
 - A new file can't replace a value we already have, or a person's answer. If it disagrees, a person decides.
 - A bad import can be undone, instead of holding every file for approval. Answers that relied only on that file are dropped, the rest stay.
 - The weekly number is houses ready to use: nothing missing and nothing waiting for a person. Look-alikes are counted separately, because they cover 119 of 120 houses.
+- The export has all houses, not only the ready ones, so none disappears without anyone knowing. Values that are waiting for a person are empty, so nobody uses a wrong price by accident.
 - Unknown cities are flagged, not queued, so new files don't fill the review queue.
 - Tests only run on a local Postgres, never on Neon.
 
