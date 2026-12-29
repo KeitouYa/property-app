@@ -269,7 +269,7 @@ function arvWarning(house: House, field: HouseField, value: Value | null): strin
   const price = Number(field === "list_price" ? value : house.fields.list_price.value);
   const arv = Number(field === "arv_estimate" ? value : house.fields.arv_estimate.value);
   if (!price || !priceToArvProblem(price, arv)) return null;
-  const percent = Math.round((price / arv) * 100);
+  const percent = Math.round((price * 100) / arv);
   return `The price would be ${percent}% of the ARV (${formatValue("arv_estimate", arv)}). Save it only if you are sure.`;
 }
 

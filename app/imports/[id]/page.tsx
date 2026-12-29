@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCount, formatReady, formatShare, formatTime } from "@/app/format";
+import { formatCount, formatReady, formatShare } from "@/app/format";
+import { LocalTime } from "@/app/local-time";
 import { ReadinessSummary } from "@/app/readiness-summary";
 import { readReadiness } from "@/lib/reporting/readiness";
 import { readReport, type Report } from "@/lib/reporting/report";
@@ -23,7 +24,7 @@ export default async function ImportReport({ params }: { params: Promise<{ id: s
       <Link href="/">All imports</Link>
       <h1>{report.fileName}</h1>
       <p className="note">
-        Imported {formatTime(report.importedAt)} by {report.uploadedBy ?? "unknown"}
+        Imported <LocalTime at={report.importedAt} /> by {report.uploadedBy ?? "unknown"}
       </p>
       {report.status === "failed" && <p>This import failed. {report.error}</p>}
       {report.status === "undone" && <p>Undone by {report.undoneBy}. Its rows are no longer used.</p>}

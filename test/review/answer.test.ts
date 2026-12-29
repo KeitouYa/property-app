@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { POST as answerRoute } from "@/app/api/questions/[id]/route";
 import { getPool } from "@/lib/db";
+import { readImports } from "@/lib/importing/list";
 import { undoImport } from "@/lib/importing/undo";
 import { readReadiness } from "@/lib/reporting/readiness";
 import { readReport } from "@/lib/reporting/report";
@@ -46,6 +47,36 @@ describe("the 13 houses in the messy file", () => {
     expect(after["Price: rows disagree"]).toEqual([3, 2, "Some solved. The rest: needs info"]);
     expect(after["Price clearly wrong"]).toEqual([10, 4, "Some solved. The rest: needs info"]);
   }, 20_000); // A whole import and 13 answers. That can pass the usual 5 seconds on a busy computer.
+});
+
+test("the list of imports and the home page count the same houses", async () => {
+  const { waiting, lookAlikeSets } = await uploaded(messyFile).then(readReadiness);
+  expect({ waiting, lookAlikeSets }).toEqual({ waiting: 13, lookAlikeSets: 29 });
+  expect(await readImports()).toMatchObject([{ rows: 187, houses: 120, waiting: 13, lookAlikeSets: 29 }]);
+
+  // A second file with one house we know and a new one. Each import counts only its own houses.
+  await uploaded(csv({ address: "4347 Ash Ave", city: "Indianapolis", state: "IN", zip: "46291", list_price: "399000" }, { address: "1 New St", list_price: "12", arv_estimate: "310000" }));
+  expect((await readReadiness()).waiting).toBe(14);
+  expect((await readImports()).map((i) => i.waiting)).toEqual([2, 13]);
+});
+
+test("the prices to choose from have the newest listing first, and ones without a date last", async () => {
+  await uploaded(
+    csv(
+      { source: "manual entry", list_price: "210000", listed_date: "" },
+      { source: "LEGACY", list_price: "200000", listed_date: "2026-03-01" },
+      { source: "Partner Feed", list_price: "220000", listed_date: "2026-05-01" },
+      { source: "county_records", list_price: "200000", listed_date: "2026-08-15" },
+      { source: "agent spreadsheet", list_price: "12", listed_date: "2026-09-01" },
+    ),
+  );
+  const { choices, wrong } = await open(await theQuestion());
+  expect(choices.map(({ value, rows }) => [value, ...rows.map((row) => `${row.source} ${row.listedDate}`)])).toEqual([
+    [200000, "county_records 2026-08-15", "LEGACY 2026-03-01"],
+    [220000, "Partner Feed 2026-05-01"],
+    [210000, "manual entry null"],
+  ]);
+  expect(wrong).toEqual([{ source: "agent spreadsheet", listedDate: "2026-09-01", original: "12" }]);
 });
 
 describe("saving an answer", () => {
@@ -143,7 +174,7 @@ describe("a new file after an answer", () => {
     expect(await valueOf("12 Oak St")).toEqual({ status: "questioned", value: 210000 });
     const id = await theQuestion();
     expect((await open(id)).choices.map((c) => [c.value, c.inUse, c.rows[0].source])).toEqual([
-      [200000, false, "LEGACY"], [190000, false, "county_records"], [210000, true, "county_records"],
+      [190000, false, "county_records"], [200000, false, "LEGACY"], [210000, true, "county_records"],
     ]);
     await answer(id, pick(190000), { by: "Sam" });
     expect(await valueOf("12 Oak St")).toEqual({ status: "person", value: 190000 });

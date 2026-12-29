@@ -6,7 +6,8 @@ import { type FormEvent, useRef, useState } from "react";
 import type { ImportResult } from "@/lib/importing/import-file";
 import { FILE_TOO_BIG, MAX_FILE_BYTES } from "@/lib/importing/limits";
 import type { ImportSummary } from "@/lib/importing/list";
-import { formatCount, formatReady, formatTime } from "./format";
+import { formatCount, formatLocalTime, formatReady } from "./format";
+import { LocalTime } from "./local-time";
 import { NameInput } from "./name-input";
 
 const NO_ANSWER = "No answer from the server. Refresh the page to see if it worked before you try again.";
@@ -106,7 +107,7 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
                 <strong>{item.fileName}</strong>
               )}
               <span className="note">
-                {formatTime(item.importedAt)}, {item.uploadedBy ?? "unknown"}
+                <LocalTime at={item.importedAt} />, {item.uploadedBy ?? "unknown"}
               </span>
               <span>{describeStatus(item)}</span>
               {item.status === "done" && item.readyAfter && (
@@ -132,11 +133,12 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
 }
 
 function describeRepeat({ fileName, importedAt }: Extract<ImportResult, { status: "already-imported" }>): string {
-  return `Nothing was added. This file was already imported as ${fileName} on ${formatTime(new Date(importedAt))}.`;
+  return `Nothing was added. This file was already imported as ${fileName} on ${formatLocalTime(new Date(importedAt))}.`;
 }
 
-function describeStatus({ status, error, undoneBy, rows, houses, openQuestions }: ImportSummary): string {
+function describeStatus({ status, error, undoneBy, rows, houses, waiting, lookAlikeSets }: ImportSummary): string {
   if (status === "failed") return `Failed. ${error}`;
   if (status === "undone") return `Undone by ${undoneBy}. Its ${rows} rows are no longer used.`;
-  return `Rows: ${rows}. Houses: ${houses}. Open questions: ${openQuestions}.`;
+  const open = `Waiting for a person: ${formatCount(waiting, "house")}. Look-alikes: ${formatCount(lookAlikeSets, "set")}.`;
+  return `Rows: ${rows}. Houses: ${houses}. ${open}`;
 }

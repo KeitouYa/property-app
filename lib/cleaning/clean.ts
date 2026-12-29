@@ -294,7 +294,7 @@ export function priceToArvProblem(price: number | null, arv: number | null): str
   if (price === null || !arv) return null;
   const { min, max } = LIMITS.priceToArv;
   if (price >= arv * min && price <= arv * max) return null;
-  const percent = Math.round((price / arv) * 100);
+  const percent = Math.round((price * 100) / arv);
   return `Price is ${percent}% of ARV (${arv}). Expected ${min * 100}% to ${max * 100}%. ARV is an estimate, so check both`;
 }
 

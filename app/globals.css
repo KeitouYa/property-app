@@ -110,8 +110,7 @@ button:disabled {
 
 [role="status"],
 [role="alert"],
-.info,
-.warning {
+.info {
   margin: 1rem 0 0;
   padding: 0.75rem;
   border-radius: 6px;
@@ -119,7 +118,6 @@ button:disabled {
 }
 
 form > [role="alert"],
-form > .warning,
 form > .actions {
   margin: 0;
 }
@@ -127,10 +125,6 @@ form > .actions {
 .info {
   margin-bottom: 1rem;
   background: #e8f0fb;
-}
-
-.warning {
-  background: #fdf3dc;
 }
 
 .ok {
@@ -206,15 +200,6 @@ a {
 
 .choice label {
   font-weight: 400;
-}
-
-.tag {
-  justify-self: start;
-  padding: 0 0.5rem;
-  color: #1a4e9c;
-  background: #e8f0fb;
-  border-radius: 6px;
-  font-size: 0.9rem;
 }
 
 .house {
@@ -339,6 +324,60 @@ tbody th .note {
 
 .missing {
   color: #8a5a00;
+}
+
+.choices {
+  margin: 0;
+}
+
+.choices th,
+.choices td {
+  padding: 0.5rem 0 0.5rem 0.5rem;
+  text-align: left;
+  border: 0;
+}
+
+/* Small enough for the longest source name on a phone. */
+.choices td:not(.value) {
+  font-size: 0.9rem;
+  line-height: 1.6667;
+}
+
+.choices th:first-child,
+.choices .value {
+  padding-left: 0;
+}
+
+.choices td:nth-last-child(2) {
+  overflow-wrap: anywhere;
+}
+
+.choices td:last-child {
+  white-space: nowrap;
+}
+
+.choices tbody {
+  border-top: 1px solid #d9dde1;
+}
+
+.choices tbody:last-child {
+  border-bottom: 1px solid #d9dde1;
+}
+
+.choices .pick {
+  cursor: pointer;
+}
+
+.choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+.choices .note {
+  display: block;
+  white-space: nowrap;
 }
 
 summary {

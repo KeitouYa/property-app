@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCount, formatTime } from "@/app/format";
-import { HouseHistory, HouseListings, HouseValues } from "@/app/houses/house-details";
+import { formatCount } from "@/app/format";
+import { LocalTime } from "@/app/local-time";
 import { fieldLabel } from "@/lib/cleaning/text";
-import { readHouse } from "@/lib/review/house";
 import { type QuestionView, readQuestion } from "@/lib/review/question";
 import { nextPage, readQueue } from "@/lib/review/queue";
 import { describeField } from "@/lib/review/text";
@@ -30,7 +29,7 @@ export default async function ReviewQuestion({ params, searchParams }: Props) {
   const next = nextPage(ids, id);
   const isAsked = question.status === "open" || (question.status === "answered" && change !== undefined);
   const Form = question.kind === "value" ? ValueForm : SameHouseForm;
-  const house = question.kind === "value" && question.houses[0] ? await readHouse(question.houses[0].id) : null;
+  const house = question.kind === "value" ? question.houses[0] : undefined;
 
   return (
     <main>
@@ -38,6 +37,7 @@ export default async function ReviewQuestion({ params, searchParams }: Props) {
       <p className="note">{formatCount(ids.length, isLookAlike ? "look-alike set" : "question")} left</p>
       <h1>{titleOf(question)}</h1>
       <p className="note">{factsOf(question)}</p>
+      {house && <Link href={`/houses/${house.id}`}>More about this house</Link>}
       <SavedNote id={saved} />
       <section>
         <h2>{askAbout(question)}</h2>
@@ -45,7 +45,7 @@ export default async function ReviewQuestion({ params, searchParams }: Props) {
         {question.answer && (
           <p className="info">
             {question.status === "answered" ? "Already answered" : "It was answered"} by {question.answer.by} on{" "}
-            {formatTime(question.answer.at)}: {question.answer.text}.
+            <LocalTime at={question.answer.at} />: {question.answer.text}.
             {late !== undefined && question.status === "answered" && " Your answer was not saved."}
           </p>
         )}
@@ -58,13 +58,6 @@ export default async function ReviewQuestion({ params, searchParams }: Props) {
           </p>
         )}
       </section>
-      {house && "values" in house && (
-        <>
-          <HouseValues house={house} />
-          <HouseListings house={house} />
-          <HouseHistory house={house} />
-        </>
-      )}
     </main>
   );
 }

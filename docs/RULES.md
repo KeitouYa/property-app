@@ -64,7 +64,7 @@ Rows become one house when street address, unit, city and state all match, ignor
 | --- | --- |
 | Agree | That value |
 | One is missing or clearly wrong | The value from the other rows, marked as filled |
-| Disagree | Nothing until a **person** decides. The most common and the newest value are shown as a hint |
+| Disagree | Nothing until a **person** decides. They see each value with its sources and dates, newest first |
 | Have no usable value | "Needs info" and the field, or a **person** if a price or sqft was clearly wrong |
 
 - **Price updates:** if one source sent several prices, only the usable one with the newest listing date counts. The order files were uploaded never matters, so an old file uploaded late can't win. If the dates are the same, missing or in the future, a person decides.

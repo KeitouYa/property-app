@@ -13,7 +13,10 @@ export interface ImportSummary {
   rows: number;
   /** Houses that have at least one row from this file. */
   houses: number;
-  openQuestions: number;
+  /** How many of those are waiting for a person, counted like on the home page. */
+  waiting: number;
+  /** Open look-alike questions about at least one of those houses. */
+  lookAlikeSets: number;
   missingColumns: string[];
   unrecognizedColumns: string[];
   /** All our houses right after this import. null for imports from before this was saved. */
@@ -30,10 +33,18 @@ export async function readImports(id?: Id): Promise<ImportSummary[]> {
          THEN jsonb_build_object('ready', i.ready_houses, 'total', i.total_houses) END AS "readyAfter",
        (SELECT actor FROM changes WHERE import_id = i.id AND action = 'import') AS "uploadedBy",
        (SELECT actor FROM changes WHERE import_id = i.id AND action = 'undo' AND row_id IS NULL) AS "undoneBy",
-       (SELECT count(DISTINCT hr.house_id)::int FROM source_rows r JOIN house_rows hr ON hr.row_id = r.id
-        WHERE r.import_id = i.id) AS houses,
-       (SELECT count(*)::int FROM questions WHERE import_id = i.id AND status = 'open') AS "openQuestions"
-     FROM imports i WHERE $1::text IS NULL OR i.id::text = $1 ORDER BY i.id DESC LIMIT 50`,
+       h.houses, h.waiting, h."lookAlikeSets"
+     FROM imports i
+     CROSS JOIN LATERAL (
+       SELECT count(DISTINCT hr.house_id)::int AS houses,
+         (count(DISTINCT hr.house_id) FILTER (WHERE q.kind <> 'look-alike'))::int AS waiting,
+         (count(DISTINCT q.id) FILTER (WHERE q.kind = 'look-alike'))::int AS "lookAlikeSets"
+       FROM source_rows r JOIN house_rows hr ON hr.row_id = r.id
+       LEFT JOIN question_houses qh ON qh.house_id = hr.house_id
+       LEFT JOIN questions q ON q.id = qh.question_id AND q.status = 'open'
+       WHERE r.import_id = i.id
+     ) h
+     WHERE $1::text IS NULL OR i.id::text = $1 ORDER BY i.id DESC LIMIT 50`,
     [id ?? null],
   );
   return rows;

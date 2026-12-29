@@ -1,7 +1,6 @@
-import { fieldLabel } from "@/lib/cleaning/text";
-import { type FileRow, type HistoryLine, type HouseDetails, MAX_HISTORY } from "@/lib/review/house";
-import { fieldName, formatValue } from "@/lib/review/text";
-import { formatTime } from "../format";
+import { type FileRow, type HouseDetails, MAX_HISTORY } from "@/lib/review/house";
+import { describeChange, fieldName, formatValue } from "@/lib/review/text";
+import { LocalTime } from "../local-time";
 
 const describeRow = ({ source, fileName, rowNumber }: FileRow) => `${source ?? "No source"}, ${fileName} row ${rowNumber}`;
 
@@ -78,7 +77,7 @@ export function HouseHistory({ house }: { house: HouseDetails }) {
             </span>
             <span className="note">{line.reason}</span>
             <span className="note">
-              {formatTime(line.at)}
+              <LocalTime at={line.at} />
               {line.fileName && `, ${line.fileName}${line.rowNumber ? ` row ${line.rowNumber}` : ""}`}
             </span>
           </li>
@@ -88,26 +87,4 @@ export function HouseHistory({ house }: { house: HouseDetails }) {
       {house.history.length === MAX_HISTORY && <p className="note">Only the newest {MAX_HISTORY} changes are shown.</p>}
     </section>
   );
-}
-
-function describeChange({ action, field, oldValue, newValue }: HistoryLine): string {
-  switch (action) {
-    case "merge":
-      return "put a row in this house";
-    case "split":
-      return "moved a row back to this house";
-    case "undo":
-      return "took a row out of this house";
-    case "close-question":
-      return "closed a question";
-    case "drop-answer":
-      return "dropped an answer";
-  }
-  if (!field) return "answered whether houses are the same";
-  const label = fieldLabel(field);
-  const show = (value: typeof oldValue) => (value === null || value === "" ? "empty" : formatValue(field, value));
-  if (action === "flag" || action === "person") {
-    return newValue === null ? `didn't use the ${label} "${oldValue ?? ""}"` : `marked the ${label} ${show(newValue)}`;
-  }
-  return oldValue === newValue ? `kept the ${label} ${show(newValue)}` : `changed the ${label} from ${show(oldValue)} to ${show(newValue)}`;
 }

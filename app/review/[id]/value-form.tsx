@@ -6,8 +6,8 @@ import { NameInput } from "@/app/name-input";
 import { LIMITS } from "@/lib/cleaning/rules";
 import { fieldLabel } from "@/lib/cleaning/text";
 import type { AnswerInput } from "@/lib/review/answer";
-import type { Choice, Origin, QuestionView } from "@/lib/review/question";
-import { formatValue } from "@/lib/review/text";
+import type { Choice, QuestionView } from "@/lib/review/question";
+import { fieldName, formatValue } from "@/lib/review/text";
 import { useAnswer } from "./use-answer";
 
 /** Picks one of the values, types another one, or leaves it empty. */
@@ -32,15 +32,16 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
     send(inputs[picked] ?? { how: "pick", value: choices[Number(picked)].value });
   }
 
+  const choose = (value: string) => {
+    setPicked(value);
+    clear();
+  };
   const radio = (value: string) => ({
     type: "radio",
     name: "answer",
     value,
     checked: picked === value,
-    onChange: () => {
-      setPicked(value);
-      clear();
-    },
+    onChange: () => choose(value),
   });
   const text = (value: string, content: string, change: (text: string) => void) => ({
     value: content,
@@ -48,42 +49,60 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
     "aria-describedby": "error",
     onChange: (event: { target: { value: string } }) => {
       change(event.target.value);
-      setPicked(value);
-      clear();
+      choose(value);
     },
   });
 
   return (
     <form onSubmit={submit}>
-      {wrong.map((row, i) => (
-        <p key={i} className="warning">
-          {row.source ?? "No source"} says &quot;{row.original}&quot;, {describeDate(row)}
-        </p>
-      ))}
       <fieldset>
         <legend className="hidden">Your answer</legend>
-        {choices.map((choice, i) => (
-          <label key={i} className="choice">
-            <input {...radio(String(i))} />
-            <span>
-              <strong>
-                {isAboutArv && "The price is right: "}
-                {formatValue(field, choice.value)}
-              </strong>
-              {tagsOf(choice, choices.length).map((tag) => (
-                <span key={tag} className="tag">
-                  {tag}
-                </span>
-              ))}
-              {choice.by && <span className="note">Decided by {choice.by}</span>}
-              {choice.rows.map((row, n) => (
-                <span key={n} className="note">
-                  {row.source ?? "No source"}, {describeDate(row)}
-                </span>
-              ))}
-            </span>
-          </label>
-        ))}
+        {choices.length + wrong.length > 0 && (
+          <table className="choices">
+            <thead>
+              <tr>
+                <th scope="col">{fieldName(field)}</th>
+                <th scope="col">Source</th>
+                <th scope="col">Listed</th>
+              </tr>
+            </thead>
+            {choices.map((choice, i) => (
+              // The whole block can be tapped, not only the small circle.
+              <tbody key={i} className="pick" onClick={() => choose(String(i))}>
+                {rowsOf(choice).map((row, n, rows) => (
+                  <tr key={n}>
+                    {n === 0 && (
+                      <td rowSpan={rows.length} className="value">
+                        <label>
+                          <input {...radio(String(i))} />
+                          <span>
+                            {isAboutArv && "The price is right: "}
+                            <strong>{formatValue(field, choice.value)}</strong>
+                            {choice.inUse && choices.length > 1 && <span className="note">In use now</span>}
+                          </span>
+                        </label>
+                      </td>
+                    )}
+                    <td>{row.source ?? "No source"}</td>
+                    <td>{row.listedDate ?? "No date"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+            {wrong.map((row, i) => (
+              <tbody key={i}>
+                <tr>
+                  <td className="value">
+                    &quot;{row.original}&quot;
+                    <span className="note">Can&apos;t be used</span>
+                  </td>
+                  <td>{row.source ?? "No source"}</td>
+                  <td>{row.listedDate ?? "No date"}</td>
+                </tr>
+              </tbody>
+            ))}
+          </table>
+        )}
         <div className="choice">
           <input {...radio("type")} id="type" />
           <span>
@@ -104,7 +123,7 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
         <label className="choice">
           <input {...radio("empty")} />
           <span>
-            {field === "unit" ? "The house has no unit" : "Leave it empty"}
+            {field === "unit" ? "The house has no unit" : "I don't know, leave it empty"}
             {field !== "unit" && <span className="note">The house goes on the list of missing information</span>}
           </span>
         </label>
@@ -121,16 +140,10 @@ export function ValueForm({ question, next }: { question: QuestionView; next: st
   );
 }
 
-function tagsOf({ inUse, isNewest, isMostCommon, rows }: Choice, choices: number): string[] {
-  if (choices < 2) return [];
-  return [
-    ...(inUse ? ["In use now"] : []),
-    ...(isNewest ? ["Newest listing"] : []),
-    ...(isMostCommon ? [`Most common, ${rows.length} rows`] : []),
-  ];
+/** One line per listing. A value that a person typed has none. */
+function rowsOf({ rows, by }: Choice): { source: string | null; listedDate: string | null }[] {
+  return rows.length > 0 ? rows : [{ source: `Typed by ${by}`, listedDate: "" }];
 }
-
-const describeDate = ({ listedDate }: Origin) => (listedDate ? `listed ${listedDate}` : "no listing date");
 
 function describeLimits(field: string): string {
   if (field !== "list_price" && field !== "sqft" && field !== "beds" && field !== "baths") return "";

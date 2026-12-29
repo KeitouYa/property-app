@@ -42,7 +42,7 @@ Approve, reject or edit an item. Each house shows where its values came from and
 - **Check:** make each kind of decision, refresh, and confirm it was saved and logged. Do the same at phone width. Test that a decision and its log entry save together.
 - **Could go wrong:** a later import silently overwrites a person's decision; two people decide the same item.
 
-### 7. Export
+### 7. Export (done 2026-12-29)
 Download all houses as a CSV file for Excel. Each one says if it's ready, what is still open, and which houses look like it. A value that is waiting for a person is left empty, with the possible values next to it.
 - **Check:** the counts in the file match the home page, and every empty value is explained. Open a file with formulas in Excel and see that none of them runs.
 - **Could go wrong:** analysts treat unresolved values as trusted; spreadsheet formulas hidden in imported text.

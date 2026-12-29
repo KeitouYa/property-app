@@ -276,13 +276,13 @@ describe("the site", () => {
     expect(response.status).toBe(200);
     const { id } = await response.json();
     expect(await readImports()).toMatchObject([
-      { id, fileName: "homes.csv", status: "done", uploadedBy: "Claire", rows: 2, houses: 2, openQuestions: 1 },
+      { id, fileName: "homes.csv", status: "done", uploadedBy: "Claire", rows: 2, houses: 2, waiting: 0, lookAlikeSets: 1 },
     ]);
 
     expect((await undo(id, "")).status).toBe(400);
     expect((await undo(id, "Sam")).status).toBe(200);
     expect((await undo(id, "Sam")).status).toBe(409);
-    expect(await readImports()).toMatchObject([{ status: "undone", undoneBy: "Sam", houses: 0, openQuestions: 0 }]);
+    expect(await readImports()).toMatchObject([{ status: "undone", undoneBy: "Sam", houses: 0, waiting: 0, lookAlikeSets: 0 }]);
   });
 
   test("says when a file was imported before", async () => {

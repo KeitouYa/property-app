@@ -39,13 +39,12 @@ export interface Origin {
 
 export interface Choice {
   value: Value;
+  /** Newest listing first. */
   rows: Origin[];
   /** Who typed this value earlier. */
   by: string | null;
   /** The house has this value now. */
   inUse: boolean;
-  isNewest: boolean;
-  isMostCommon: boolean;
 }
 
 export interface HouseCard {
@@ -67,6 +66,7 @@ export interface QuestionView {
   /** Sent back with the answer, so nobody overwrites something they haven't seen. */
   version: string;
   seen: Value[];
+  /** The one with the newest listing first. */
   choices: Choice[];
   /** Values that are outside the limits or can't be read. */
   wrong: (Origin & { original: string })[];
@@ -161,10 +161,13 @@ export async function readQuestion(id: Id): Promise<QuestionView | null> {
     return {
       ...base,
       seen: candidates,
-      choices: candidates.map((value) => describeChoice(house, field!, value)),
+      choices: candidates
+        .map((value) => describeChoice(house, field!, value))
+        .sort((a, b) => newestFirst(a.rows[0], b.rows[0])),
       wrong: house.fields[field!].values
         .filter((v) => v.state === "wrong")
-        .map(({ row }) => ({ ...originOf(row as SavedRow), original: row.raw[field!] ?? "" })),
+        .map(({ row }) => ({ ...originOf(row as SavedRow), original: row.raw[field!] ?? "" }))
+        .sort(newestFirst),
       houses: [describeHouse(houseId, house)],
       answer: answer(text),
     };
@@ -204,19 +207,20 @@ export function describeMerge(
 
 const originOf = ({ values }: SavedRow): Origin => ({ source: values.source, listedDate: values.listed_date });
 
+/** Listings without a date come last. */
+const newestFirst = (a?: Origin, b?: Origin) => (b?.listedDate ?? "").localeCompare(a?.listedDate ?? "");
+
 export function describeChoice(house: House, field: HouseField, value: Value): Choice {
-  const { values, hint, answer, value: now } = house.fields[field];
+  const { values, answer, value: now } = house.fields[field];
   const found = values.filter((v) => isSame(v.value, value) && v.state !== "other-address");
   const newest = found.filter((v) => v.state !== "older");
   // A price someone chose can have become an older one since.
   const rows = newest.length > 0 ? newest : found;
   return {
     value,
-    rows: rows.map((v) => originOf(v.row as SavedRow)),
+    rows: rows.map((v) => originOf(v.row as SavedRow)).sort(newestFirst),
     by: rows.length === 0 ? (answer?.by ?? null) : null,
     inUse: isSame(value, now),
-    isNewest: hint?.newest !== undefined && isSame(hint.newest, value),
-    isMostCommon: hint?.mostCommon !== undefined && isSame(hint.mostCommon, value),
   };
 }
 
