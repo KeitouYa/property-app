@@ -8,6 +8,7 @@ import type { Action, CleanRow, CleanValues, Finding } from "../cleaning/types";
  */
 export const HOUSE_FIELDS = [
   "address",
+  "unit",
   "city",
   "state",
   "zip",
@@ -24,23 +25,37 @@ export const HOUSE_FIELDS = [
 ] as const satisfies readonly (keyof CleanValues)[];
 
 export type HouseField = (typeof HOUSE_FIELDS)[number];
-type Value = string | number;
+export type Value = string | number;
+
+/** Together these say where the house is. */
+export const PLACE_FIELDS: readonly HouseField[] = ["address", "unit", "city", "state", "zip"];
 
 /** What one row says about a field, and what we did with it. */
 export interface RowValue {
   row: CleanRow;
   /** null when it is missing or clearly wrong. row.raw still has the original. */
   value: Value | null;
-  state: "picked" | "agrees" | "missing" | "wrong" | "older" | "disagrees";
+  state: "picked" | "agrees" | "missing" | "wrong" | "older" | "disagrees" | "other-address";
   reason: string;
 }
 
 export interface FieldChoice {
-  /** "questioned": the rows disagree, and the house keeps the value it had until a person decides. */
-  status: "agreed" | "filled" | "updated" | "questioned" | "disagree" | "empty";
-  /** One of `values`. The house points to it and never holds its own copy. */
+  /**
+   * "questioned": there is a disagreement, and the house keeps the value it had until a person decides.
+   * "person": a person decided.
+   */
+  status: "agreed" | "filled" | "updated" | "questioned" | "disagree" | "empty" | "person";
+  /** What the house has now. */
+  value: Value | null;
+  /** The one of `values` it comes from. null if there is no value, or a person typed it. */
   picked: RowValue | null;
   values: RowValue[];
+  /** Every value a person could choose now, without the missing, wrong and older ones. */
+  candidates: Value[];
+  /** The answer that counts now. */
+  answer?: Answer;
+  /** Picked values that no row has any more, so these answers no longer count. */
+  gone: Answer[];
   reason: string;
   /** Only when rows disagree. It helps the person and is never used automatically. */
   hint?: { mostCommon: Value | null; newest: Value | null };
@@ -53,9 +68,25 @@ export interface Issue {
   reason: string;
 }
 
+/** What a person decided about one field of a house. */
+export interface Answer {
+  field: HouseField;
+  how: "pick" | "type" | "empty";
+  value: Value | null;
+  /** The candidates they could see. A new one means we ask again. */
+  seen: Value[];
+  by: string;
+}
+
+export interface Decisions {
+  /** Oldest first. The newest one that still counts is used. */
+  answers?: Answer[];
+  /** Rows of houses that a person merged into this one. They don't decide where the house is. */
+  mergedRows?: ReadonlySet<CleanRow>;
+}
+
 export interface House {
   rows: CleanRow[];
-  unit: string | null;
   fields: Record<HouseField, FieldChoice>;
   issues: Issue[];
 }
@@ -64,25 +95,44 @@ export interface House {
 export type RowsInUse = Partial<Record<HouseField, CleanRow>>;
 
 /**
- * Builds one house from its rows. The rows are never changed, so undoing a merge
- * is building the house again without that row.
+ * Builds one house from its rows and what people decided. The rows are never changed, so
+ * undoing a merge is building the house again without that row.
  */
-export function buildHouse(rows: CleanRow[], inUse: RowsInUse = {}): House {
+export function buildHouse(rows: CleanRow[], inUse: RowsInUse = {}, decisions: Decisions = {}): House {
   const fields = Object.fromEntries(
-    HOUSE_FIELDS.map((field) => [field, chooseValue(rows, field, inUse[field])]),
+    HOUSE_FIELDS.map((field) => [field, chooseValue(rows, field, inUse[field], decisions)]),
   ) as House["fields"];
-  return { rows, unit: rows[0].values.unit, fields, issues: findIssues(rows, fields) };
+  return { rows, fields, issues: findIssues(rows, fields) };
 }
 
-function chooseValue(rows: CleanRow[], field: HouseField, inUse?: CleanRow): FieldChoice {
+function chooseValue(
+  rows: CleanRow[],
+  field: HouseField,
+  inUse: CleanRow | undefined,
+  { answers = [], mergedRows = new Set() }: Decisions,
+): FieldChoice {
   const values = rows.map((row) => readRow(row, field));
-  const usable = values.filter((v) => v.value !== null);
-
+  if (PLACE_FIELDS.includes(field)) setAsideOtherAddresses(values, field, mergedRows);
+  const considered = values.filter((v) => v.state !== "other-address");
+  const usable = considered.filter((v) => v.value !== null);
   if (field === "list_price") markOlderPrices(usable);
   const current = usable.filter((v) => v.state !== "older");
 
+  const about = answers.filter((answer) => answer.field === field);
+  const counts = (answer: Answer) => answer.how !== "pick" || usable.some((v) => isSame(v.value, answer.value));
+  const standing = about.filter(counts);
+  const base = {
+    values,
+    candidates: distinct([...current.map((v) => v.value), ...standing.map((answer) => answer.value)]),
+    gone: about.filter((answer) => !counts(answer)),
+  };
+  const answer = standing.at(-1);
+  if (answer) return { ...base, ...applyAnswer(answer, base.candidates, current, usable), answer };
+
   if (current.length === 0) {
-    return { status: "empty", picked: null, values, reason: "No row has a usable value" };
+    // Most houses have no unit, so that isn't missing information.
+    if (field === "unit") return { ...base, status: "agreed", value: null, picked: values[0], reason: "No unit" };
+    return { ...base, status: "empty", value: null, picked: null, reason: "No row has a usable value" };
   }
 
   if (current.some((v) => !isSame(v.value, current[0].value))) {
@@ -96,28 +146,76 @@ function chooseValue(rows: CleanRow[], field: HouseField, inUse?: CleanRow): Fie
       kept.state = "picked";
       kept.reason = "Still used until a person decides";
       const reason = "The rows disagree, so the house keeps the value it had until a person decides";
-      return { status: "questioned", picked: kept, values, reason, hint };
+      return { ...base, status: "questioned", value: kept.value, picked: kept, reason, hint };
     }
-    return { status: "disagree", picked: null, values, reason: "The rows disagree, so a person decides", hint };
+    return { ...base, status: "disagree", value: null, picked: null, reason: "The rows disagree, so a person decides", hint };
   }
 
-  // Prefer a row we didn't have to fix: "McKinley" as written over our "Mckinley".
-  const picked = current.find((v) => !v.row.findings.some((f) => f.field === field)) ?? current[0];
+  const picked = bestRow(current, field);
+  const { value } = picked;
   for (const v of usable) {
-    if (!isSame(v.value, picked.value)) continue;
+    if (!isSame(v.value, value)) continue;
     v.state = v === picked ? "picked" : "agrees";
     v.reason = v === picked ? "Used for the house" : "Same as the value we used";
   }
 
-  if (usable.length < values.length) {
-    const reason = `Filled from another row: ${usable.length} of ${values.length} rows have a usable value`;
-    return { status: "filled", picked, values, reason };
+  if (usable.length < considered.length) {
+    const reason = `Filled from another row: ${usable.length} of ${considered.length} rows have a usable value`;
+    return { ...base, status: "filled", value, picked, reason };
   }
   if (usable.some((v) => v.state === "older")) {
-    return { status: "updated", picked, values, reason: "The newest price from the same source, by listing date" };
+    return { ...base, status: "updated", value, picked, reason: "The newest price from the same source, by listing date" };
   }
-  const reason = values.length === 1 ? "Only one row" : `All ${values.length} rows agree`;
-  return { status: "agreed", picked, values, reason };
+  const reason = considered.length === 1 ? "Only one row" : `All ${considered.length} rows agree`;
+  return { ...base, status: "agreed", value, picked, reason };
+}
+
+/** A person's answer stays, whatever a new file says. But a value they haven't seen is a new question. */
+function applyAnswer(
+  { field, how, value, seen, by }: Answer,
+  candidates: Value[],
+  current: RowValue[],
+  usable: RowValue[],
+): Pick<FieldChoice, "status" | "value" | "picked" | "reason" | "hint"> {
+  const isKnown = (other: Value | null) => isSame(other, value) || seen.some((old) => isSame(old, other));
+  for (const v of current) {
+    v.state = isSame(v.value, value) ? "agrees" : "disagrees";
+    if (v.state === "agrees") v.reason = "Same as the value we used";
+    else v.reason = isKnown(v.value) ? `${by} decided against it` : `New since ${by} decided`;
+  }
+  const same = usable.filter((v) => isSame(v.value, value));
+  const picked = how === "pick" ? bestRow(same, field) : null;
+  if (picked) {
+    picked.state = "picked";
+    picked.reason = `Chosen by ${by}`;
+  }
+
+  const unseen = candidates.filter((candidate) => !isKnown(candidate));
+  if (unseen.length > 0) {
+    const decided = value === null ? "left this empty" : `decided on ${value}`;
+    const reason = `${by} ${decided}, but there is a new value: ${unseen.join(", ")}`;
+    return { status: value === null ? "disagree" : "questioned", value, picked, reason, hint: makeHint(current) };
+  }
+  const verb = { pick: "Chosen", type: "Typed", empty: "Left empty" }[how];
+  // A house without a unit isn't missing anything.
+  const status = value === null && field !== "unit" ? "empty" : "person";
+  return { status, value, picked, reason: `${verb} by ${by}` };
+}
+
+/** Prefers a row we didn't have to fix: "McKinley" as written over our "Mckinley". */
+function bestRow(values: RowValue[], field: HouseField): RowValue {
+  return values.find((v) => !v.row.findings.some((f) => f.field === field)) ?? values[0];
+}
+
+function setAsideOtherAddresses(values: RowValue[], field: HouseField, mergedRows: ReadonlySet<CleanRow>): void {
+  const own = values.filter((v) => !mergedRows.has(v.row));
+  // Without a unit, the address we kept has no unit. But a missing ZIP can come from the other address.
+  if (own.length === 0 || (field !== "unit" && own.every((v) => v.value === null))) return;
+  for (const v of values) {
+    if (!mergedRows.has(v.row)) continue;
+    v.state = "other-address";
+    v.reason = "Belongs to the other address of this house";
+  }
 }
 
 /** What the row says, before comparing it with the others. */
@@ -163,9 +261,15 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
   const issues: Issue[] = [];
 
   for (const field of HOUSE_FIELDS) {
-    const { status, picked, values, reason } = fields[field];
+    const { status, picked, values, reason, answer } = fields[field];
     if (status === "disagree" || status === "questioned") {
       issues.push({ rule: "rows-disagree", action: "person", field, reason });
+    } else if (answer) {
+      if (answer.value === null && field !== "unit") issues.push({ rule: "needs-info", action: "flag", field, reason });
+    } else if (field === "unit") {
+      // Any row can say something else in its unit column, not only the one we picked.
+      const unitProblem = rows.flatMap((row) => openFindings(row, "unit"))[0];
+      if (unitProblem) issues.push(unitProblem);
     } else if (picked) {
       // The ARV check is done again below, on the values the house ended up with.
       issues.push(...openFindings(picked.row, field).filter((issue) => issue.rule !== "price-vs-arv"));
@@ -178,12 +282,10 @@ function findIssues(rows: CleanRow[], fields: House["fields"]): Issue[] {
     }
   }
 
-  const unitProblem = rows.flatMap((row) => openFindings(row, "unit"))[0];
-  if (unitProblem) issues.push(unitProblem);
-
   // Only values that are settled. A questioned one is already on its way to a person.
-  const settled = ({ status, picked }: FieldChoice) => (status === "questioned" ? null : (picked?.value ?? null));
-  const price = settled(fields.list_price);
+  const settled = ({ status, value }: FieldChoice) => (status === "questioned" ? null : value);
+  // Whoever decided on the price saw the ARV next to it.
+  const price = fields.list_price.answer ? null : settled(fields.list_price);
   const arv = settled(fields.arv_estimate);
   const arvProblem = priceToArvProblem(price as number | null, arv as number | null);
   if (arvProblem) issues.push({ rule: "price-vs-arv", action: "person", field: "list_price", reason: arvProblem });
@@ -202,6 +304,11 @@ function needsInfo(field: HouseField, values: RowValue[]): string {
   return `Needs info: ${fieldLabel(field)}${wrong ? `. ${wrong.reason}` : ""}`;
 }
 
-function isSame(a: Value | null, b: Value | null): boolean {
+/** Without nulls and repeats, in order of first appearance. */
+function distinct(values: (Value | null)[]): Value[] {
+  return values.filter((value, i): value is Value => value !== null && values.findIndex((v) => isSame(v, value)) === i);
+}
+
+export function isSame(a: Value | null, b: Value | null): boolean {
   return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }

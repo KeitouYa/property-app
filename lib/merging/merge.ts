@@ -26,20 +26,34 @@ export function mergeRows(rows: CleanRow[]): MergeResult {
   return { houses, rejected: rows.filter((row) => row.outcome === "reject"), reviews: findReviews(houses) };
 }
 
+/** What we know about a house we already have, besides its rows. */
+export interface Known {
+  /** Differs from the key of its rows if a person corrected the address. */
+  key: string | null;
+  /** The same for houses that a person merged. */
+  mergedAs: string;
+}
+
 /**
  * Puts each row with the other rows of its house. `existing` holds the rows of the houses
  * we already have. Those come first in the result, in the same order, and never lose a row.
  */
-export function groupRows<Row extends CleanRow>(rows: Row[], existing: Row[][] = []): Row[][] {
+export function groupRows<Row extends CleanRow>(
+  rows: Row[],
+  existing: Row[][] = [],
+  about: Known[] = existing.map((group, i) => ({ key: houseKey(group[0].values), mergedAs: String(i) })),
+): Row[][] {
   const groups = existing.map((group) => [...group]);
-  const byKey = new Map<string, Row[][]>();
-  for (const group of groups) {
-    const key = houseKey(group[0].values);
-    if (key) byKey.set(key, [...(byKey.get(key) ?? []), group]);
-  }
+  const byKey = new Map<string, number[]>();
+  about.forEach(({ key }, i) => {
+    if (key) byKey.set(key, [...(byKey.get(key) ?? []), i]);
+  });
 
   for (const arriving of groupBy(rows, (row) => houseKey(row.values))) {
-    const known = byKey.get(houseKey(arriving[0].values) ?? "") ?? [];
+    const indexes = byKey.get(houseKey(arriving[0].values) ?? "") ?? [];
+    const known = indexes.map((i) => groups[i]);
+    // A person said these are one house, so its rows can have more than one ZIP.
+    const isMerged = known.length > 1 && new Set(indexes.map((i) => about[i].mergedAs)).size === 1;
     if (known.length <= 1 && zipsOf([...known.flat(), ...arriving]).length <= 1) {
       if (known[0]) known[0].push(...arriving);
       else groups.push(arriving);
@@ -48,7 +62,7 @@ export function groupRows<Row extends CleanRow>(rows: Row[], existing: Row[][] =
     // Two valid ZIPs could be two houses, so a row only joins the one with its own ZIP.
     for (const row of arriving) {
       const { zip } = row.values;
-      const same = zip === null ? undefined : known.find((group) => zipsOf(group).includes(zip));
+      const same = zip === null ? (isMerged ? known[0] : undefined) : known.find((group) => zipsOf(group).includes(zip));
       if (same) {
         same.push(row);
         continue;
@@ -65,13 +79,22 @@ function zipsOf(rows: CleanRow[]): string[] {
   return [...new Set(rows.flatMap((row) => row.values.zip ?? []))];
 }
 
+/** The key of a house, or null if we can't tell which house it is. A person may have corrected the address. */
+export function keyOf({ fields }: House, withUnit = true): string | null {
+  const [address, unit, city, state] = (["address", "unit", "city", "state"] as const).map(
+    (field) => fields[field].value as string | null,
+  );
+  return houseKey({ address, unit: withUnit ? unit : null, city, state });
+}
+
+const streetKey = (house: House) => keyOf(house, false);
+
 export function findReviews(houses: House[]): MatchReview[] {
   return [...findZipConflicts(houses), ...findMissingUnits(houses), ...findLookAlikes(houses)];
 }
 
 function findZipConflicts(houses: House[]): MatchReview[] {
-  const keyOf = (house: House) => houseKey(house.rows[0].values);
-  return groupBy(houses, keyOf)
+  return groupBy(houses, (house) => keyOf(house))
     .filter((group) => group.length > 1)
     .map((group) => {
       const zips = zipsOf(group.flatMap((house) => house.rows));
@@ -85,7 +108,7 @@ function findZipConflicts(houses: House[]): MatchReview[] {
 
 function findMissingUnits(houses: House[]): MatchReview[] {
   return groupBy(houses, streetKey)
-    .filter((group) => group.some((house) => house.unit) && group.some((house) => !house.unit))
+    .filter((group) => new Set(group.map((house) => house.fields.unit.value === null)).size > 1)
     .map((group) => ({
       kind: "missing-unit",
       key: streetKey(group[0])!,
@@ -107,11 +130,6 @@ function findLookAlikes(houses: House[]): MatchReview[] {
       houses: group,
       reason: "Identical details, different address",
     }));
-}
-
-/** The house key without the unit. */
-function streetKey(house: House): string | null {
-  return houseKey({ ...house.rows[0].values, unit: null });
 }
 
 /** Groups in order of first appearance. An item with a null key gets a group of its own. */

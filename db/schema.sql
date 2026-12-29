@@ -158,4 +158,11 @@ SET (ready_houses, total_houses) =
   (SELECT count(*) FILTER (WHERE NOT missing AND NOT waiting), count(*) FROM house_readiness)
 WHERE ready_houses IS NULL AND id = (SELECT max(id) FROM imports WHERE status = 'done');
 
+-- Answers from a person. Empty for everything from before the review queue.
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS answer_value jsonb;  -- the value, or which houses were merged
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS seen jsonb;          -- what the person could see. Anything else is asked again
+-- Merging houses moves no data that can't be moved back.
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS merged_into bigint REFERENCES houses;     -- a person said it's the same house
+ALTER TABLE house_rows ADD COLUMN IF NOT EXISTS merged_from bigint REFERENCES houses; -- the house the row had before that
+
 COMMIT;

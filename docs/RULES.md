@@ -78,10 +78,10 @@ The same merge rules run on the old and new rows together.
 
 - **If they disagree,** the house keeps the value it had, marked as questioned, until a person decides.
 - **If the new row has a different ZIP,** the house we have stays as it is. The new row becomes a separate house, and a person decides. Later rows join whichever house has the same address and the same ZIP.
-- **Undoing an import** takes its rows out of the houses and works the values out again from the rows that are left. The rows and the history stay, and the file can be imported again.
+- **Undoing an import** takes its rows out of the houses and works the values out again from the rows that are left. The rows and the history stay, and the file can be imported again. What happens to answers is [below](#undoing-an-import-that-has-answers).
 - **A file saved again in Excel** counts as a new import. Its values match what we have, so no houses or questions are added.
 
-## Not merged
+## Not merged automatically
 
 A **person** decides:
 
@@ -91,6 +91,28 @@ A **person** decides:
 | Same address, but two valid ZIPs | They could be two houses |
 | No house number, city or state | We can't tell which house it is |
 | Identical details, different address | Related, but we can't tell which is wrong. "Details" means year built, lot size, ARV, repair and rent |
+
+## When a person answers
+
+- **Choices:** pick a value a source sent, type one, or leave it empty. A typed value follows the same rules and limits as an imported one.
+- **Price far from the ARV:** the person gets a warning and can save it anyway, or correct the ARV instead.
+- **A new file can't change an answer.** If it has a value the person hasn't seen for that house, they are asked again. This includes a newer price from the same source.
+- **Left empty:** the house needs info. If a later file has a value, a person is asked before it's used.
+- **Same house:** the houses become one, with the address the person keeps. Later rows with either address join it. If the prices differ, that's a new question.
+- **Not the same house:** they stay separate and aren't asked about again, unless another house with the same details arrives.
+- **Changing an answer** is allowed. Both answers stay in the history.
+- **Two people:** the first answer counts. The second person sees who answered and what, and theirs isn't saved.
+
+### Undoing an import that has answers
+
+The site first says how many answers will no longer count. They stay in the history.
+
+| The answer | After the undo |
+| --- | --- |
+| Picked a value only that file had | Dropped, and asked again if the other rows still disagree |
+| Picked a value another file also has | Stays |
+| Typed, or left empty | Stays while the house has rows from another file |
+| Same house or not | Stays while both houses still have rows |
 
 ## Columns
 
@@ -102,7 +124,7 @@ A **person** decides:
 ## The report
 
 - **Ready to use:** a house with nothing missing and nothing waiting for a person. Look-alikes are counted separately and don't affect it. If no file has a column, such as baths, that value is missing.
-- **Problems before and after** are both counted in houses. Before is when the file arrived, and after is now.
+- **Problems before and after** are both counted in houses. Before is when the file arrived, and after is now. Houses a person merged count as one in after, and a value a person left empty is still a problem.
 - **Source quality:** the share of a source's rows with a missing or clearly wrong value. Formatting we fixed and days listed don't count. It's shown next to the source's last file, without a verdict.
 
 ## Not checked

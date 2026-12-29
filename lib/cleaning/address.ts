@@ -33,7 +33,8 @@ export function isCompleteStreet(street: string): boolean {
  * Two rows with the same key are the same house. Capitals don't matter.
  * null means there isn't enough to be sure, so the row must never be merged automatically.
  */
-export function houseKey({ address, unit, city, state }: CleanValues): string | null {
+export function houseKey(place: Pick<CleanValues, "address" | "unit" | "city" | "state">): string | null {
+  const { address, unit, city, state } = place;
   if (!address || !isCompleteStreet(address) || !city || !state) return null;
   return [address, unit ?? "", city, state].join("|").toLowerCase();
 }

@@ -19,7 +19,7 @@ export interface SourceQuality {
 
 export interface Report extends ImportSummary {
   newHouses: number;
-  /** Houses we already had that got rows from this file. */
+  /** Houses we already had that got rows from this file. Both are counted as they arrived, before any merge by a person. */
   knownHouses: number;
   /** Rows without an address. They can't be matched to a house. */
   rowsLeftOut: number;
@@ -52,7 +52,7 @@ async function readTotals(id: Id): Promise<Pick<Report, "newHouses" | "knownHous
      FROM (
        SELECT min(r.import_id) AS first_import
        FROM house_rows hr JOIN source_rows r ON r.id = hr.row_id
-       GROUP BY hr.house_id HAVING bool_or(r.import_id = $1)
+       GROUP BY coalesce(hr.merged_from, hr.house_id) HAVING bool_or(r.import_id = $1)
      ) h`,
     [id],
   );
@@ -69,16 +69,21 @@ async function readReadyBefore(id: Id): Promise<ReadyCount | null> {
 }
 
 async function readHouses(id: Id): Promise<HouseInFile[]> {
-  // The rule of a value question is the last part of "about". The others are named after their kind.
+  // A value question is about "value|house|field|rule". The others are named after their kind.
+  // "matched" is the house as it arrived, and "house_id" is the one it is in now, after merges by a person.
   const { rows } = await getPool().query<HouseInFile>(
-    `WITH found AS (
-       SELECT hr.house_id, bool_or(c.action = 'merge') AS merged,
+    `WITH file_houses AS (
+       SELECT DISTINCT coalesce(hr.merged_from, hr.house_id) AS matched, hr.house_id
+       FROM source_rows r JOIN house_rows hr ON hr.row_id = r.id WHERE r.import_id = $1
+     ), found AS (
+       SELECT coalesce(hr.merged_from, hr.house_id) AS matched, bool_or(c.action = 'merge') AS merged,
          jsonb_agg(DISTINCT jsonb_build_object('rule', c.actor, 'action', c.action, 'field', c.field,
            'emptied', c.new_value IS NULL)) FILTER (WHERE c.action <> 'merge') AS findings
        FROM changes c JOIN house_rows hr ON hr.row_id = c.row_id
-       WHERE c.import_id = $1 AND c.action IN ('fix', 'flag', 'person', 'merge') GROUP BY hr.house_id
+       WHERE c.import_id = $1 AND c.action IN ('fix', 'flag', 'person', 'merge') GROUP BY 1
      ), asked AS (
        SELECT qh.house_id, q.status = 'open' AS open,
+         CASE WHEN q.kind = 'value' THEN split_part(q.about, '|', 2)::bigint ELSE qh.house_id END AS matched,
          jsonb_build_object('field', q.field,
            'rule', CASE WHEN q.kind = 'value' THEN split_part(q.about, '|', 4) ELSE q.kind END) AS question,
          q.import_id <= i.id AND coalesce(q.answered_at > i.imported_at, true) AND NOT EXISTS (
@@ -87,23 +92,23 @@ async function readHouses(id: Id): Promise<HouseInFile[]> {
          ) AS from_file
        FROM questions q JOIN question_houses qh ON qh.question_id = q.id JOIN imports i ON i.id = $1
        WHERE q.kind <> 'look-alike'
-     ), questions AS (
-       SELECT house_id, jsonb_agg(question) FILTER (WHERE open) AS open,
-         jsonb_agg(question) FILTER (WHERE from_file) AS from_file
-       FROM asked GROUP BY house_id
+     ), open AS (
+       SELECT house_id, jsonb_agg(question) AS questions FROM asked WHERE open GROUP BY house_id
+     ), from_file AS (
+       SELECT matched, jsonb_agg(question) AS questions FROM asked WHERE from_file GROUP BY matched
      ), empty AS (
        SELECT house_id, jsonb_agg(field) AS fields FROM house_values WHERE status = 'empty' GROUP BY house_id
      )
-     SELECT coalesce(f.merged, false) AS merged,
+     SELECT h.house_id AS "houseId",
+       coalesce(f.merged, false) AS merged,
        coalesce(f.findings, '[]') AS findings,
        coalesce(e.fields, '[]') AS "emptyFields",
-       coalesce(q.open, '[]') AS "openQuestions",
-       coalesce(q.from_file, '[]') AS "questionsFromFile"
-     FROM (
-       SELECT DISTINCT hr.house_id FROM source_rows r JOIN house_rows hr ON hr.row_id = r.id WHERE r.import_id = $1
-     ) h
-     LEFT JOIN found f USING (house_id)
-     LEFT JOIN questions q USING (house_id)
+       coalesce(o.questions, '[]') AS "openQuestions",
+       coalesce(ff.questions, '[]') AS "questionsFromFile"
+     FROM file_houses h
+     LEFT JOIN found f USING (matched)
+     LEFT JOIN from_file ff USING (matched)
+     LEFT JOIN open o USING (house_id)
      LEFT JOIN empty e USING (house_id)`,
     [id],
   );

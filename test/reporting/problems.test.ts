@@ -6,8 +6,9 @@ type Found = HouseInFile["findings"][number];
 const found = (rule: Finding["rule"], action: Finding["action"], field: Found["field"], emptied = true): Found => ({
   rule, action, field, emptied,
 });
+let nextId = 1;
 const house = (change: Partial<HouseInFile>): HouseInFile => ({
-  findings: [], merged: false, emptyFields: [], openQuestions: [], questionsFromFile: [], ...change,
+  houseId: String(nextId++), findings: [], merged: false, emptyFields: [], openQuestions: [], questionsFromFile: [], ...change,
 });
 /** Short form: ["label before after"]. */
 const short = (...houses: HouseInFile[]) => countProblems(houses).map((p) => `${p.label}: ${p.before} -> ${p.after}`);
@@ -41,8 +42,8 @@ describe("prices that disagree", () => {
   const question = { rule: "rows-disagree", field: "list_price" };
 
   test("are the same before and after until somebody decides", () => {
-    const waiting = house({ openQuestions: [question], questionsFromFile: [question] });
-    expect(countProblems([waiting, waiting, waiting])).toEqual([
+    const waiting = () => house({ openQuestions: [question], questionsFromFile: [question] });
+    expect(countProblems([waiting(), waiting(), waiting()])).toEqual([
       { label: "Price: rows disagree", before: 3, after: 3, outcome: "Waiting for a person" },
     ]);
   });
@@ -62,6 +63,22 @@ test("a wrong price is open only while there is a question about it", () => {
   expect(short(house({ findings: [wrong] }), house({ findings: [wrong], emptyFields: ["list_price"], openQuestions: [question] }))).toEqual([
     "Price clearly wrong: 2 -> 1",
   ]);
+});
+
+test("a wrong price that a person left empty still needs info", () => {
+  const findings = [found("outside-limit", "person", "list_price")];
+  const openQuestions = [{ rule: "outside-limit", field: "list_price" }];
+  const leftEmpty = house({ findings, emptyFields: ["list_price"] });
+  const outcomes = (...houses: HouseInFile[]) => countProblems(houses).map((p) => [p.before, p.after, p.outcome]);
+  expect(outcomes(leftEmpty)).toEqual([[1, 1, "Needs info"]]);
+  expect(outcomes(leftEmpty, house({ findings }))).toEqual([[2, 1, "Some solved. The rest: needs info"]]);
+  expect(outcomes(leftEmpty, house({ findings, openQuestions }))).toEqual([[2, 2, "Waiting for a person or needs info"]]);
+});
+
+test("two houses that a person merged count as two before and one after", () => {
+  const findings = [found("value-missing", "flag", "zip")];
+  const merged = { houseId: "same", findings, emptyFields: ["zip"] };
+  expect(short(house(merged), house(merged))).toEqual(["ZIP missing: 2 -> 1"]);
 });
 
 test("a house with one missing and one wrong sqft is only open as wrong", () => {

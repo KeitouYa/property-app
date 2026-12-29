@@ -4,6 +4,8 @@ import { HOUSE_FIELDS } from "../merging/house";
 
 /** What the open questions and the import history say about one house with rows from a file. */
 export interface HouseInFile {
+  /** The house it is in now. A person can merge two houses from one file. */
+  houseId: string;
   /** Found in this file's rows of the house. `emptied` means the value was missing or unusable. */
   findings: (Pick<Finding, "rule" | "field"> & { action: Finding["action"]; emptied: boolean })[];
   /** At least one of this file's rows joined another row. */
@@ -36,12 +38,13 @@ type Kind = (typeof KINDS)[number];
 const HOUSE_RULES = ["rows-disagree", "price-vs-arv", "missing-unit", "zip-conflict"];
 
 export function countProblems(houses: HouseInFile[]): Problem[] {
-  const counts = new Map<string, { kind: Kind; before: number; after: number }>();
+  const counts = new Map<string, { kind: Kind; before: number; open: Set<string>; asked: Set<string> }>();
   for (const house of houses) {
     for (const [label, { kind, field }] of problemsOf(house)) {
-      const count = counts.get(label) ?? { kind, before: 0, after: 0 };
+      const count = counts.get(label) ?? { kind, before: 0, open: new Set(), asked: new Set() };
       count.before += 1;
-      if (isOpen(house, label, kind, field)) count.after += 1;
+      if (isOpen(house, label, kind, field)) count.open.add(house.houseId);
+      if (isAsked(house, label)) count.asked.add(house.houseId);
       counts.set(label, count);
     }
   }
@@ -50,7 +53,12 @@ export function countProblems(houses: HouseInFile[]): Problem[] {
       ([labelA, a], [labelB, b]) =>
         KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.before - a.before || labelA.localeCompare(labelB),
     )
-    .map(([label, { kind, before, after }]) => ({ label, before, after, outcome: describe(kind, before, after) }));
+    .map(([label, { kind, before, open, asked }]) => ({
+      label,
+      before,
+      after: open.size,
+      outcome: describe(kind, before, open.size, asked.size),
+    }));
 }
 
 /** Each problem once, however many rows have it. */
@@ -83,14 +91,21 @@ function isOpen(house: HouseInFile, label: string, kind: Kind, field: string | n
     case "marked":
       return true;
     case "person":
-      return house.openQuestions.some((question) => labelOf(question.rule, question.field) === label);
+      // Left empty by a person, so nobody is asked, but the value is still missing.
+      return isAsked(house, label) || (isEmpty(house, field) && !hasQuestion(house, field));
     case "info":
       // With a question about the field, the house is counted under that problem instead.
-      return house.emptyFields.includes(field!) && !house.openQuestions.some((question) => question.field === field);
+      return isEmpty(house, field) && !hasQuestion(house, field);
   }
 }
 
-function describe(kind: Kind, before: number, after: number): string {
+const isEmpty = (house: HouseInFile, field: string | null) => field !== null && house.emptyFields.includes(field);
+const hasQuestion = (house: HouseInFile, field: string | null) => house.openQuestions.some((q) => q.field === field);
+const isAsked = (house: HouseInFile, label: string) =>
+  house.openQuestions.some((question) => labelOf(question.rule, question.field) === label);
+
+/** `asked` is how many of `after` are waiting for a person. */
+function describe(kind: Kind, before: number, after: number, asked: number): string {
   switch (kind) {
     case "merged":
       return "Merged";
@@ -105,8 +120,13 @@ function describe(kind: Kind, before: number, after: number): string {
       return after < before ? "Some filled from another row, the rest needs info" : "Needs info";
     case "person":
       if (after === 0) return "Solved";
-      return after < before ? "Some solved, the rest is waiting for a person" : "Waiting for a person";
+      return after < before ? `Some solved. The rest: ${restOf(after, asked).toLowerCase()}` : restOf(after, asked);
   }
+}
+
+function restOf(after: number, asked: number): string {
+  if (asked === after) return "Waiting for a person";
+  return asked === 0 ? "Needs info" : "Waiting for a person or needs info";
 }
 
 function labelOf(rule: string, field: string | null): string {

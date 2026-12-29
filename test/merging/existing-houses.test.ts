@@ -31,6 +31,20 @@ describe("where new rows go", () => {
     expect(names(groupRows([newA, newB, blank], [[a], [b]]))).toEqual(["R1 R3", "R2 R4", "R5"]);
   });
 
+  test("once a person says those are one house, a row with either ZIP or none joins it", () => {
+    const [a, b, newA, newB, blank, other] = rows({}, { zip: "75201" }, {}, { zip: "75201" }, { zip: "" }, { zip: "75999" });
+    const key = "12 oak st||dallas|tx";
+    const merged = [{ key, mergedAs: "1" }, { key, mergedAs: "1" }];
+    expect(names(groupRows([newA, newB, blank, other], [[a], [b]], merged))).toEqual(["R1 R3 R5", "R2 R4", "R6"]);
+  });
+
+  test("a row joins a house whose address a person corrected", () => {
+    const [noCity, dallas] = rows({ city: "" }, {});
+    const corrected = [{ key: "12 oak st||dallas|tx", mergedAs: "1" }];
+    expect(names(groupRows([dallas], [[noCity]], corrected))).toEqual(["R1 R2"]);
+    expect(names(groupRows([dallas], [[noCity]]))).toEqual(["R1", "R2"]);
+  });
+
   test("a row that doesn't say which house it is never joins one", () => {
     const [a, b] = rows({ address: "Oak St" }, { address: "Oak St" });
     expect(names(groupRows([b], [[a]]))).toEqual(["R1", "R2"]);

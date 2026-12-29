@@ -13,6 +13,7 @@ import {
   type HouseRows,
   type Id,
   loadHouses,
+  matchKey,
   saveChanges,
   type SavedRow,
   updateHouses,
@@ -87,28 +88,35 @@ async function save(
   const saved = await saveRows(client, importId, rows);
 
   const accepted = saved.filter((row) => row.outcome !== "reject");
-  const groups = groupRows(accepted, before.map((house) => house.rows));
-  const newIds = await createHouses(client, groups.slice(before.length));
-  const houses: HouseRows[] = groups.map((group, i) => ({
-    id: before[i]?.id ?? newIds[i - before.length],
-    rows: group,
-    inUse: before[i]?.inUse ?? {},
-  }));
-  const added = houses.map((house, i) => ({ houseId: house.id, rows: house.rows.slice(before[i]?.rows.length ?? 0) }));
-  const links = added.flatMap(({ houseId, rows }) => rows.map((row) => ({ row_id: row.id, house_id: houseId })));
+  const known = before.groups;
+  const grouped = groupRows(
+    accepted,
+    known.map((group) => group.rows),
+    known.map((group) => ({ key: matchKey(group), mergedAs: group.houseId })),
+  );
+  const newIds = await createHouses(client, grouped.slice(known.length));
+  const groups: HouseRows[] = grouped.map((rows, i) => {
+    const id = known[i]?.id ?? newIds[i - known.length];
+    return { id, houseId: known[i]?.houseId ?? id, rows, answers: known[i]?.answers ?? [] };
+  });
+  const added = groups.map((group, i) => ({ ...group, rows: group.rows.slice(known[i]?.rows.length ?? 0) }));
+  const links = added.flatMap(({ id, houseId, rows }) =>
+    rows.map((row) => ({ row_id: row.id, house_id: houseId, merged_from: id === houseId ? null : id })),
+  );
   await client.query(
-    `INSERT INTO house_rows (row_id, house_id)
-     SELECT row_id, house_id FROM jsonb_to_recordset($1) AS l (row_id bigint, house_id bigint)`,
+    `INSERT INTO house_rows (row_id, house_id, merged_from)
+     SELECT row_id, house_id, merged_from
+     FROM jsonb_to_recordset($1) AS l (row_id bigint, house_id bigint, merged_from bigint)`,
     [JSON.stringify(links)],
   );
 
-  const merges: Change[] = houses.flatMap((house) =>
-    house.rows.slice(1).map((row) => ({
+  const merges: Change[] = groups.flatMap((group) =>
+    group.rows.slice(1).map((row) => ({
       actorType: "rule",
       actor: "same-house",
       action: "merge",
       rowId: row.id,
-      houseId: house.id,
+      houseId: group.houseId,
       reason: "Same street address, unit, city and state",
     })),
   );
@@ -121,7 +129,7 @@ async function save(
 
   const changed = new Set(added.filter(({ rows }) => rows.length > 0).map(({ houseId }) => houseId));
   const cause = { importId, actorType: "rule", actor: "house-value", because: "" } as const;
-  const questions = await updateHouses(client, houses, changed, cause);
+  const { questions } = await updateHouses(client, { ...before, groups }, changed, cause);
   await saveReadiness(client, importId);
   return {
     status: "imported",

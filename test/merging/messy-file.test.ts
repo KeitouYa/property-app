@@ -47,6 +47,8 @@ test("every merged house matches the clean file, except the three prices a perso
     for (const field of HOUSE_FIELDS) {
       const value = house.fields[field].picked?.value;
       if (value === undefined) undecided.push(`${address} ${field}`);
+      // The clean file has no unit column, so no house should have a unit.
+      else if (field === "unit") expect(value, address).toBeNull();
       else expect(typeof value === "number" ? Number(clean![field]) : clean![field], `${address} ${field}`).toBe(value);
     }
   }

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { ImportResult } from "@/lib/importing/import-file";
-import { FILE_TOO_BIG, MAX_FILE_BYTES, MAX_NAME_LENGTH } from "@/lib/importing/limits";
+import { FILE_TOO_BIG, MAX_FILE_BYTES } from "@/lib/importing/limits";
 import type { ImportSummary } from "@/lib/importing/list";
-import { formatReady, formatTime } from "./format";
+import { formatCount, formatReady, formatTime } from "./format";
+import { NameInput } from "./name-input";
 
-const NAME_KEY = "reviewer-name";
 const NO_ANSWER = "No answer from the server. Refresh the page to see if it worked before you try again.";
 
 interface Message {
@@ -23,13 +23,8 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
 
-  useEffect(() => {
-    if (nameInput.current) nameInput.current.value ||= localStorage.getItem(NAME_KEY) ?? "";
-  }, []);
-
   /** Sends a request and shows what happened. `onDone` returns the text to show, if any. */
   async function send<T>(what: string, url: string, init: RequestInit, onDone: (answer: T) => string | null) {
-    localStorage.setItem(NAME_KEY, nameInput.current!.value.trim());
     setBusy(what);
     setMessage(null);
     try {
@@ -66,7 +61,18 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
 
   async function undo({ id, fileName }: ImportSummary) {
     if (!nameInput.current!.reportValidity()) return;
-    if (!confirm(`Undo ${fileName}? Its rows are taken out of the houses. The history stays.`)) return;
+    setBusy(id);
+    setMessage(null);
+    const preview: { answers?: number; error?: string } = await fetch(`/api/imports/${id}/undo`)
+      .then((response) => response.json())
+      .catch(() => ({}));
+    setBusy(null);
+    if (preview.answers === undefined) return setMessage({ kind: "error", text: preview.error ?? NO_ANSWER });
+    const lost =
+      preview.answers === 0
+        ? "No answers are lost."
+        : `${formatCount(preview.answers, "answer")} will no longer count, because the data behind ${preview.answers === 1 ? "it" : "them"} is gone.`;
+    if (!confirm(`Undo ${fileName}? Its rows are taken out of the houses. ${lost} The history stays.`)) return;
     const body = JSON.stringify({ name: nameInput.current!.value });
     await send(id, `/api/imports/${id}/undo`, { body }, () => `Undid ${fileName}.`);
   }
@@ -76,10 +82,7 @@ export function ImportPanel({ imports }: { imports: ImportSummary[] }) {
       <section>
         <h2>Import a file</h2>
         <form onSubmit={upload}>
-          <label>
-            Your name
-            <input ref={nameInput} name="name" required maxLength={MAX_NAME_LENGTH} autoComplete="name" />
-          </label>
+          <NameInput ref={nameInput} />
           <label>
             CSV file, up to 4 MB
             <input name="file" type="file" accept=".csv,text/csv" required />

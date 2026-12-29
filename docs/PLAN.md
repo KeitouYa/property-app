@@ -30,7 +30,7 @@ Tables for imports, raw rows, houses, the change log and review items. Upload a 
 - **Check:** against Postgres in Docker, never Neon: a failure partway through leaves no imported data, two uploads of the same file at once create one import, and a failed file can be retried. Then import the messy file on the live site.
 - **Could go wrong:** a query runs on a different connection, outside the transaction; tests point at the live database; files over Vercel's 4.5 MB limit.
 
-### 5. Import report
+### 5. Import report (done 2026-12-29)
 One screen per import: what arrived, what was fixed, what needs a decision, counts by problem type before and after, and quality by source next to its last file. The weekly number is how many houses are ready to use. It's saved after each import.
 - **Check:** counts on screen match counts queried from the database. The screen works at phone width.
 - **Could go wrong:** counting rows in one place and houses in another.

@@ -20,8 +20,14 @@ export function getPool(): Pool {
   return pool;
 }
 
-/** Runs everything in one transaction on one connection. If anything fails, nothing is saved. */
-export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+/**
+ * Runs everything in one transaction on one connection. If anything fails, nothing is saved.
+ * With "ROLLBACK" nothing is ever saved, which shows what would happen.
+ */
+export async function inTransaction<T>(
+  work: (client: PoolClient) => Promise<T>,
+  end: "COMMIT" | "ROLLBACK" = "COMMIT",
+): Promise<T> {
   const client = await getPool().connect();
   // The query that was running fails too, so this only needs to stop the process from crashing.
   const onLost = (error: Error) => console.error("Lost the database connection in a transaction", error);
@@ -30,7 +36,7 @@ export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>)
   try {
     await client.query("BEGIN");
     const result = await work(client);
-    await client.query("COMMIT");
+    await client.query(end);
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => (broken = true));

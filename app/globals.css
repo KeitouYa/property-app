@@ -46,7 +46,8 @@ label {
 }
 
 /* 16px keeps iPhones from zooming in when the field is tapped. */
-input {
+input,
+select {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -55,6 +56,28 @@ input {
   font-weight: 400;
   border: 1px solid #8b949e;
   border-radius: 6px;
+}
+
+input[type="radio"] {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0.1rem 0 0;
+  flex: none;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 button {
@@ -80,15 +103,34 @@ button:disabled {
   cursor: default;
 }
 
-[role="status"]:empty {
+[role="status"]:empty,
+[role="alert"]:empty {
   display: none;
 }
 
-[role="status"] {
+[role="status"],
+[role="alert"],
+.info,
+.warning {
   margin: 1rem 0 0;
   padding: 0.75rem;
   border-radius: 6px;
   overflow-wrap: anywhere;
+}
+
+form > [role="alert"],
+form > .warning,
+form > .actions {
+  margin: 0;
+}
+
+.info {
+  margin-bottom: 1rem;
+  background: #e8f0fb;
+}
+
+.warning {
+  background: #fdf3dc;
 }
 
 .ok {
@@ -99,20 +141,23 @@ button:disabled {
   background: #fdeaea;
 }
 
-.imports {
+.imports,
+.lines {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.imports li {
+.imports li,
+.lines li {
   display: grid;
   gap: 0.25rem;
   padding: 0.75rem 0;
   overflow-wrap: anywhere;
 }
 
-.imports li + li {
+.imports li + li,
+.lines li + li {
   border-top: 1px solid #d9dde1;
 }
 
@@ -128,6 +173,82 @@ a {
   margin: 0;
   color: #57606a;
   font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+/* Big enough to tap. */
+.actions a {
+  padding: 0.6rem 0;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  font-weight: 400;
+  border-bottom: 1px solid #d9dde1;
+}
+
+.choice > span {
+  display: grid;
+  flex: 1;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice label {
+  font-weight: 400;
+}
+
+.tag {
+  justify-self: start;
+  padding: 0 0.5rem;
+  color: #1a4e9c;
+  background: #e8f0fb;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.house {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
+
+fieldset.house {
+  border-top: 1px solid #d9dde1;
+}
+
+fieldset .house {
+  padding: 0;
+}
+
+.house a {
+  justify-self: start;
+  font-weight: 600;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-weight: 400;
 }
 
 .big {
@@ -201,6 +322,29 @@ tbody th {
 
 tbody th .note {
   display: block;
+}
+
+.values td {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.values th {
+  width: 30%;
+}
+
+.values .note {
+  display: block;
+}
+
+.missing {
+  color: #8a5a00;
+}
+
+summary {
+  color: #1f5fbf;
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 
 tbody tr:last-child > * {
