@@ -43,4 +43,4 @@ I wouldn't trust AI to decide which value is right. It gives rules that sound go
 
 ## Full history
 
-First session: [ai-transcript.md](ai-transcript.md), messages and replies only. Second session, in Chinese: [part 1](ai-transcript-2-1.md), [part 2](ai-transcript-2-2.md), [part 3](ai-transcript-2-3.md).
+First session: [ai-transcript.md](ai-transcript.md), messages and replies only. The second session is in Chinese, so it isn't in the repo. I can send it.
