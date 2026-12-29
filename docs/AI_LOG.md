@@ -44,4 +44,4 @@ I wouldn't trust AI to decide which value is right. It gives rules that sound go
 
 ## Full history
 
-To add: the exported history of both sessions.
+First session: [ai-transcript.md](ai-transcript.md), messages and replies only. Second session: to add.
