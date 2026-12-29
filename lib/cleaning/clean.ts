@@ -1,0 +1,284 @@
+import { abbreviateStreet, splitUnit, tidyStreet } from "./address";
+import { type DatePatterns, daysBetween, learnDatePatterns, readDate } from "./dates";
+import { readNumber } from "./numbers";
+import { CITIES, KNOWN_VALUES, LIMITS, STATES } from "./rules";
+import { fixCapitals, isBlank, tidySpaces } from "./text";
+import { ACTIONS, type CleanRow, type CleanValues, type Finding, type RawRow } from "./types";
+
+const NUMBER_FIELDS = [
+  "beds",
+  "baths",
+  "sqft",
+  "year_built",
+  "lot_sqft",
+  "list_price",
+  "arv_estimate",
+  "repair_estimate",
+  "rent_estimate_monthly",
+  "days_listed",
+] as const;
+
+const LABELS: Partial<Record<keyof CleanValues, string>> = { zip: "ZIP", list_price: "price", arv_estimate: "ARV" };
+const label = (field: keyof CleanValues) => LABELS[field] ?? field.replaceAll("_", " ");
+
+type AddFinding = (finding: Finding) => void;
+
+/** Cleans every row of one file. importDate is YYYY-MM-DD. */
+export function cleanFile(rows: RawRow[], importDate: string): CleanRow[] {
+  const patterns = learnDatePatterns(rows.map((row) => row.listed_date ?? ""));
+  return rows.map((raw) => cleanRow(raw, patterns, importDate));
+}
+
+function cleanRow(raw: RawRow, patterns: DatePatterns, importDate: string): CleanRow {
+  const findings: Finding[] = [];
+  const add: AddFinding = (finding) => findings.push(finding);
+  const text = (field: string) => raw[field] ?? "";
+
+  const { address, unit } = cleanAddress(text("address"), add);
+  const state = cleanState(text("state"), add);
+  const city = cleanCity(text("city"), state, add);
+  const zip = cleanZip(text("zip"), state, add);
+  const numbers = Object.fromEntries(
+    NUMBER_FIELDS.map((field) => [field, cleanNumber(field, text(field), add)]),
+  ) as Record<(typeof NUMBER_FIELDS)[number], number | null>;
+
+  const values: CleanValues = {
+    address,
+    unit,
+    city,
+    state,
+    zip,
+    ...numbers,
+    property_type: cleanKnownValue("property_type", text("property_type"), add),
+    status: cleanKnownValue("status", text("status"), add),
+    source: cleanKnownValue("source", text("source"), add),
+    listed_date: cleanDate(text("listed_date"), patterns, add),
+  };
+  checkPriceAgainstArv(values, add);
+  checkDaysListed(values, importDate, add);
+
+  const worst = Math.max(0, ...findings.map((finding) => ACTIONS.indexOf(finding.action)));
+  const action = ACTIONS[worst];
+  return { raw, values, findings, outcome: action === "fix" ? "ok" : action };
+}
+
+function addMissing(field: keyof CleanValues, oldValue: string, add: AddFinding, detail = ""): null {
+  const reason = `Needs info: ${label(field)}${detail}`;
+  add({ rule: "value-missing", action: "flag", field, oldValue, newValue: null, reason });
+  return null;
+}
+
+function cleanAddress(original: string, add: AddFinding): { address: string | null; unit: string | null } {
+  if (isBlank(original)) {
+    const reason = "No street address, so we can't tell which house this is";
+    add({ rule: "address-missing", action: "reject", field: "address", oldValue: original, newValue: null, reason });
+    return { address: null, unit: null };
+  }
+
+  const { street, unit } = splitUnit(original);
+  if (unit) {
+    const reason = "The unit has its own field";
+    add({ rule: "address-unit", action: "fix", field: "address", oldValue: original, newValue: street, reason });
+    add({ rule: "address-unit", action: "fix", field: "unit", oldValue: "", newValue: unit, reason });
+  }
+
+  const tidy = tidyStreet(street);
+  if (tidy !== street) {
+    const reason = "Capitals, spaces or punctuation only";
+    add({ rule: "address-format", action: "fix", field: "address", oldValue: street, newValue: tidy, reason });
+  }
+
+  const short = abbreviateStreet(tidy);
+  if (short !== tidy) {
+    const reason = "Standard street abbreviation";
+    add({ rule: "address-abbreviation", action: "fix", field: "address", oldValue: tidy, newValue: short, reason });
+  }
+  return { address: short, unit };
+}
+
+function cleanState(original: string, add: AddFinding): string | null {
+  if (isBlank(original)) {
+    const reason = "The state is missing, and matching houses depends on it";
+    add({ rule: "place-missing", action: "person", field: "state", oldValue: original, newValue: null, reason });
+    return null;
+  }
+
+  const wanted = tidySpaces(original).toLowerCase();
+  const code = Object.keys(STATES).find(
+    (key) => key.toLowerCase() === wanted || STATES[key].name.toLowerCase() === wanted,
+  );
+  if (!code) {
+    const reason = `"${original}" isn't a US state`;
+    add({ rule: "state-unknown", action: "person", field: "state", oldValue: original, newValue: null, reason });
+    return null;
+  }
+  if (code !== original) {
+    const reason = "States use their 2-letter code";
+    add({ rule: "state-format", action: "fix", field: "state", oldValue: original, newValue: code, reason });
+  }
+  return code;
+}
+
+function cleanCity(original: string, state: string | null, add: AddFinding): string | null {
+  if (isBlank(original)) {
+    const reason = "The city is missing, and matching houses depends on it";
+    add({ rule: "place-missing", action: "person", field: "city", oldValue: original, newValue: null, reason });
+    return null;
+  }
+
+  const wanted = tidySpaces(original.replaceAll(".", " ")).toLowerCase();
+  const cities = Object.entries((state && CITIES[state]) || {});
+
+  const alias = cities.find(([, spellings]) => spellings.includes(wanted));
+  if (alias) {
+    const reason = `Known spelling of ${alias[0]}, ${state}`;
+    add({ rule: "city-alias", action: "fix", field: "city", oldValue: original, newValue: alias[0], reason });
+    return alias[0];
+  }
+
+  const known = cities.find(([name]) => name.toLowerCase() === wanted);
+  const city = known ? known[0] : fixCapitals(tidySpaces(original));
+  if (city !== original) {
+    const reason = "Capitals, spaces or punctuation only";
+    add({ rule: "city-format", action: "fix", field: "city", oldValue: original, newValue: city, reason });
+  }
+  // Without a state we can't tell, and the missing state is already reported.
+  if (!known && state) {
+    const reason = `${city}, ${state} isn't in our list of cities`;
+    add({ rule: "value-unknown", action: "flag", field: "city", oldValue: city, newValue: city, reason });
+  }
+  return city;
+}
+
+function cleanZip(original: string, state: string | null, add: AddFinding): string | null {
+  if (isBlank(original)) return addMissing("zip", original, add);
+
+  const match = /^(\d{5})(-?\d{4})?$/.exec(original.trim());
+  if (!match) return addMissing("zip", original, add, ` ("${original}" isn't 5 digits)`);
+
+  const zip = match[1];
+  if (zip !== original) {
+    const reason = "The first 5 digits are the ZIP";
+    add({ rule: "zip-plus4", action: "fix", field: "zip", oldValue: original, newValue: zip, reason });
+  }
+  if (state && !zipIsInState(zip, state)) {
+    const reason = `ZIP ${zip} isn't in ${state}, so one of them is wrong`;
+    add({ rule: "zip-state-mismatch", action: "person", field: "zip", oldValue: zip, newValue: zip, reason });
+  }
+  return zip;
+}
+
+function zipIsInState(zip: string, state: string): boolean {
+  const prefix = zip.slice(0, 3);
+  return STATES[state].zips.split(" ").some((range) => {
+    const [from, to = from] = range.split("-");
+    return prefix >= from && prefix <= to;
+  });
+}
+
+function cleanNumber(field: (typeof NUMBER_FIELDS)[number], original: string, add: AddFinding): number | null {
+  if (isBlank(original)) return addMissing(field, original, add);
+
+  const important = field === "list_price" || field === "sqft";
+  const number = readNumber(original, field);
+  if (!number) {
+    const reason = `"${original}" can't be read as a number`;
+    const action = important ? "person" : "flag";
+    add({ rule: "number-unreadable", action, field, oldValue: original, newValue: null, reason });
+    return null;
+  }
+
+  if (number.reformatted) {
+    const reason = "Same number without the formatting";
+    add({ rule: "number-format", action: "fix", field, oldValue: original, newValue: number.value, reason });
+  }
+  if (important) {
+    const { min, max } = LIMITS[field];
+    const oldValue = number.reformatted ? String(number.value) : original;
+    if (number.value < min || number.value > max) {
+      const reason = `${number.value} is outside the ${label(field)} limits of ${min} to ${max}`;
+      add({ rule: "outside-limit", action: "person", field, oldValue, newValue: null, reason });
+      return null;
+    }
+  }
+  return number.value;
+}
+
+function cleanKnownValue(field: keyof typeof KNOWN_VALUES, original: string, add: AddFinding): string | null {
+  if (isBlank(original)) return addMissing(field, original, add);
+
+  const text = tidySpaces(original);
+  const known = KNOWN_VALUES[field].find((value) => value.toLowerCase() === text.toLowerCase());
+  const value = known ?? text;
+  if (value !== original) {
+    const reason = "Capitals or spaces only";
+    add({ rule: "text-format", action: "fix", field, oldValue: original, newValue: value, reason });
+  }
+  if (!known) {
+    const reason = `"${value}" isn't a known ${label(field)}`;
+    add({ rule: "value-unknown", action: "flag", field, oldValue: value, newValue: value, reason });
+  }
+  return value;
+}
+
+function cleanDate(original: string, patterns: DatePatterns, add: AddFinding): string | null {
+  const field = "listed_date";
+  if (isBlank(original)) return addMissing(field, original, add);
+
+  const read = readDate(original.trim());
+  if (read.kind === "unreadable") {
+    const reason = `"${original}" can't be read as a date`;
+    add({ rule: "date-unreadable", action: "flag", field, oldValue: original, newValue: null, reason });
+    return null;
+  }
+  if (read.kind === "clear") {
+    if (read.date !== original) {
+      const reason = "Same date written as YYYY-MM-DD";
+      add({ rule: "date-format", action: "fix", field, oldValue: original, newValue: read.date, reason });
+    }
+    return read.date;
+  }
+
+  const { order, agree, total } = patterns[read.separator];
+  const kind = read.separator === "-" ? "dashes" : "slashes";
+  if (!order) {
+    const reason = `Could be ${read.dayFirst} or ${read.monthFirst}. Dates with ${kind} have no consistent pattern in this file`;
+    add({ rule: "date-unclear", action: "flag", field, oldValue: original, newValue: null, reason });
+    return null;
+  }
+  const date = order === "day-first" ? read.dayFirst : read.monthFirst;
+  const reason = `Inferred: ${agree} of ${total} clear dates with ${kind} in this file are ${order}`;
+  add({ rule: "date-inferred", action: "fix", field, oldValue: original, newValue: date, reason, inferred: true });
+  return date;
+}
+
+function checkPriceAgainstArv(values: CleanValues, add: AddFinding): void {
+  const { list_price: price, arv_estimate: arv } = values;
+  if (price === null || !arv) return;
+  const { min, max } = LIMITS.priceToArv;
+  if (price < arv * min || price > arv * max) {
+    const percent = Math.round((price / arv) * 100);
+    const reason = `Price is ${percent}% of ARV (${arv}). Expected ${min * 100}% to ${max * 100}%. ARV is an estimate, so check both`;
+    add({ rule: "price-vs-arv", action: "person", field: "list_price", oldValue: String(price), newValue: price, reason });
+  }
+}
+
+function checkDaysListed(values: CleanValues, importDate: string, add: AddFinding): void {
+  const { days_listed: days, listed_date: listed } = values;
+  if (days === null || listed === null) return;
+  const possible = daysBetween(listed, importDate);
+  if (days > possible) {
+    const reason = `Listed ${listed}, ${possible} days before the import, but days listed is ${days}. One is wrong`;
+    add({ rule: "days-listed-conflict", action: "flag", field: "days_listed", oldValue: String(days), newValue: days, reason });
+  }
+}
+
+/** Rows per problem, keyed "rule action field". */
+export function countFindings(rows: CleanRow[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const keys = new Set(row.findings.map((f) => `${f.rule} ${f.action} ${f.field}`));
+    for (const key of keys) counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
