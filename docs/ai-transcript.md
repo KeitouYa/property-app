@@ -362,7 +362,7 @@ Run the test with `npm test`. If you restart your computer, start Docker Desktop
 
 **Claire**
 
-> [Missing: picture]
+> ![picture](images/ai-transcript-1.webp)
 
 **Claude**
 
@@ -1027,7 +1027,7 @@ I'll commit the import as tested, then add the date rule as its own commit, test
 
 **Claire**
 
-> [Missing: picture]
+> ![picture, browser bar cropped](images/ai-transcript-2.webp)
 
 **Claude**
 
@@ -1066,7 +1066,7 @@ Then upload the same file again. It should say nothing was added. If both work, 
 
 **Claire**
 
-> [Missing: picture]
+> ![picture](images/ai-transcript-3.png)
 >
 > I did a smoke test on the live site. The messy file gave 187 rows, 120 houses and 42 questions, uploading it again added nothing, and after undo I could import it again
 >
@@ -1243,13 +1243,13 @@ After an upload you now go straight to that file's report. The ready number is a
 
 **Claire**
 
-> [Missing: picture]
+> ![picture](images/ai-transcript-4.webp)
 
 [Request interrupted by user]
 
 **Claire**
 
-> [Missing: picture]
+> ![picture](images/ai-transcript-5.webp)
 >
 > I ran the SQL in Neon and it shows 68 of 120, go ahead and push
 
