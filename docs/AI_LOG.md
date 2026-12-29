@@ -1,32 +1,47 @@
 # AI Log
 
-Work in progress. Sections marked "to fill in" are finished before submitting.
-
 ## Tools I used
 
-- **Claude Code** (Claude Opus 5.5, then Opus 5.6): analyzing the data, planning, writing code and tests, and checking the results.
+- **Claude Code, first session:** wrote the code, tests and SQL, and drafted these docs from my notes.
+- **Claude Code, second session:** helped me plan and write prompts, and checked the first session's code and numbers.
+
+Both started on Opus 5.5 and switched to Opus 5.6.
 
 ## Three prompts that mattered
 
-To fill in.
+1. **Check all 30 clean records, not two.** I wanted to know how it decided which rows are duplicates. It found its own mistake: 20 ids are used for different houses, not 24. It had counted "Avenue" and "Ave" as different addresses.
+2. **Go by the listing date, not the import order.** It wanted the last file uploaded to have the newest price. An old file can be uploaded late, so I changed the rule. If the dates don't settle it, a person decides.
+3. **Show me one of those breaks.** It had broken the import code in 10 ways and said the tests caught all 10. When I asked to see one, it corrected that to 9: for the tenth, every test passed and only an unhandled error stopped the run.
 
 ## Where the AI was wrong
 
-- **Counting reused ids:** the AI said 24 ids were reused for different houses. The correct number is 20, because its script treated "Avenue" and "Ave" as different addresses. It found the mistake when I asked how it had decided which rows were true duplicates and to check all 30 clean records, not two.
-- **Ignoring the city:** its first matching rule compared only the street address, so it would have merged the same address in two cities. I caught this by asking about that case. This file has no such rows, but a new one could. The rule now needs street address, unit, city and state to match.
-- **A test that hid a problem:** its first test on the clean file, `properties.csv`, skipped the source and listing date columns. It passed even though all 30 rows were being flagged. This came out when I asked it to import that file, expecting almost nothing to be flagged. The test now checks that no row is flagged at all.
-- **Overstating a check:** it broke the import code in 10 ways and told me the tests caught all 10. When I asked to see one myself, it corrected that. Nine made a test fail. The tenth removed the code that handles a lost database connection: every test still passed, and only an unhandled error made the run fail. CI would still go red, but no test names the problem.
-- **A table that made an open problem look fixed:** its first report design counted rows before cleaning and houses after. "Prices disagree" went from 9 to 3, as if six had been fixed, but it was the same 3 houses and nobody had decided anything. I caught this in the mockup, before it was built. Both numbers now count houses, so it shows 3 and 3.
-- **Answers its own tests missed:** in the review queue, if I merged two houses and then picked a ZIP that only the second address had, my answer was dropped right after it was saved. All its tests passed. It found this with a second kind of check: random imports, answers and undos, compared after every step with working everything out again from the start. The case now has its own test.
+Besides those three:
+
+- **It ignored the city.** Its first merge rule compared only the street, so the same address in two cities would become one house. I asked about that case. Now the unit, city and state must match too.
+- **A test hid a problem.** The test for the clean file skipped two columns, so it passed while all 30 rows were flagged. It came out when I asked it to import that file. The test now checks that no row is flagged.
+- **A report looked like progress.** It counted rows before and houses after, so "prices disagree" went from 9 to 3 with nothing decided. I saw it in the mockup. Both now count houses: 3 and 3.
+- **An answer got lost.** After merging two houses, a ZIP picked from the second address was dropped right after saving, and all tests passed. The AI found it with random imports, answers and undos, checked after every step. It now has its own test.
 
 ## How I verified the work
 
-To fill in.
+**Myself**
+- On the live site I imported the file, refreshed, sent it twice, undid it and compared the numbers.
+- I answered houses there and found what tests can't: there was no menu, and I couldn't tell if an answer was saved. That led to a redesign.
+- I asked for a second file with new problems. The AI predicted what happens to each of the 16 rows, I imported it, and all matched.
+
+**By the AI, with results I looked at**
+- Merged houses against the clean file: 417 of 420 values match, and the other 3 are prices a person decides.
+- The second session recounted the report from the original CSV. It also found three bugs in the code, such as a corrected ZIP that the next file didn't recognize.
+- 466 tests pass. In the last round, they caught all 11 bugs the AI put in on purpose.
 
 ## What I did without AI
 
-To fill in.
+- Before building, I worked out who the user is and the three hardest parts: which rows are the same house, which value is right, and when to ask a person.
+- I set up my GitHub, Neon and Vercel accounts, ran the SQL in Neon, and tried the live site by hand.
+- The main decisions were mine, after talking them through with the AI.
+
+I wouldn't trust AI to decide which value is right. It gives rules that sound good without evidence. I'd also check its counts another way, and ask for proof when it says it checked everything.
 
 ## Full history
 
-To fill in: the exported Claude Code history.
+To add: the exported history of both sessions.

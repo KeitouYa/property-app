@@ -80,7 +80,7 @@ The same merge rules run on the old and new rows together.
 - **If the new row has a different ZIP,** the house we have stays as it is. The new row becomes a separate house, and a person decides. Later rows join whichever house has the same address and the same ZIP.
 - **If a person corrected the ZIP or the state,** later rows with the right one belong to the same house, and so do rows with the old mistake.
 - **Undoing an import** takes its rows out of the houses and works the values out again from the rows that are left. The rows and the history stay, and the file can be imported again. What happens to answers is [below](#undoing-an-import-that-has-answers).
-- **A file saved again in Excel** counts as a new import. Its values match what we have, so no houses or questions are added.
+- **A file saved again in Excel** counts as a new import. Its values match what we have, so no houses or questions are added. The exception is a row without a house number: it can't be matched, so it becomes another house.
 
 ## Not merged automatically
 
