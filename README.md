@@ -4,7 +4,7 @@ Helps a property company with five listing sources turn messy files into one lis
 
 **Live URL:** https://property-app-lac.vercel.app (no login)  
 **Track:** 3, Messy Property Data  
-**Video walkthrough:** https://github.com/KeitouYa/property-app/issues/1  
+**Video walkthrough:** [Watch the video (3 min)](https://github.com/KeitouYa/property-app/issues/1)  
 **Documents:** [Decision log](docs/DECISION_LOG.md) · [Cleaning rules](docs/RULES.md) · [AI log](docs/AI_LOG.md) · [AI transcript](docs/ai-transcript.md)  
 **Time:** Dec 28, 2026, 11:34 PM to Dec 29, 2026, 3:51 PM PST. About 5 hours of my own work with practice, not counting AI time.
 
