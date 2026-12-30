@@ -5,6 +5,7 @@ Helps a property company with five listing sources turn messy files into one lis
 **Live URL:** https://property-app-lac.vercel.app (no login)  
 **Track:** 3, Messy Property Data  
 **Video walkthrough:** https://github.com/KeitouYa/property-app/issues/1  
+**Documents:** [Decision log](docs/DECISION_LOG.md) · [Cleaning rules](docs/RULES.md) · [AI log](docs/AI_LOG.md) · [AI transcript](docs/ai-transcript.md)  
 **Time:** Dec 28, 2026, 11:34 PM to Dec 29, 2026, 3:51 PM PST. About 5 hours of my own work with practice, not counting AI time.
 
 ## The problem
@@ -18,6 +19,17 @@ The same house arrives with different prices and typos, so nobody trusts anyone 
 3. **Download** every house for Excel. Each one says if it's ready, and values nobody has decided yet are empty.
 
 **Try it:** the live site already has example data. On **Home**, click **See the houses**, decide one, then open the house to see its history.
+
+## Where to find each requirement
+
+| What the brief asks for | Where to look | Code |
+| --- | --- | --- |
+| Import the messy file | [Home](https://property-app-lac.vercel.app) | `lib/importing` |
+| Problem counts, before and after | [Home](https://property-app-lac.vercel.app), then open the import | `lib/reporting` |
+| Duplicates, by a rule I can explain | [Merge rule](docs/RULES.md#merging-rows-into-one-house) | `lib/merging` |
+| Review queue: approve, reject or edit | [Fix](https://property-app-lac.vercel.app/review) | `lib/review` |
+| Export clean data | [Download](https://property-app-lac.vercel.app/download) | `lib/exporting` |
+| Who changed what, and why | [Houses](https://property-app-lac.vercel.app/houses), then open one | `lib/review` |
 
 ## Key decisions
 
